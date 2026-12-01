@@ -195,35 +195,6 @@ class ManifestDataset(Dataset):
         return out
 
 
-    def _extract_orig_geometry(sample) -> tuple[tuple[int, int, int] | None, tuple[float, float, float] | None]:
-        """
-        Tries to read original t2stack geometry from the parsed manifest sample.
-
-        Expected logical fields:
-        sample.geometry["preprocess"]["orig_t2stack_shape"]
-        sample.geometry["preprocess"]["orig_t2stack_spacing"]
-
-        Returns:
-        orig_shape_hwD, orig_spacing_hwD
-        """
-        orig_shape = None
-        orig_spacing = None
-
-        geometry = getattr(sample, "geometry", None)
-        if isinstance(geometry, dict):
-            preprocess_geo = geometry.get("preprocess", {})
-            if isinstance(preprocess_geo, dict):
-                shape = preprocess_geo.get("orig_t2stack_shape", None)
-                spacing = preprocess_geo.get("orig_t2stack_spacing", None)
-
-                if shape is not None and len(shape) == 3:
-                    orig_shape = tuple(int(v) for v in shape)
-
-                if spacing is not None and len(spacing) == 3:
-                    orig_spacing = tuple(float(v) for v in spacing)
-
-        return orig_shape, orig_spacing
-
     def __len__(self) -> int:
         return len(self.samples)
 
@@ -284,16 +255,13 @@ class ManifestDataset(Dataset):
             if noise.ndim == 3:
                 noise = noise.unsqueeze(0)
 
-        # -------- original geometry from manifest --------
-        orig_shape, orig_spacing = _extract_orig_geometry(s)
-
+        # original geometry is not returned here: None values break default_collate.
+        # Inference reads it from manifest pairs[].meta.geometry_preprocess instead.
         item = {
             "id": str(s.id),
             "scanner_type": str(s.scanner_type),
             "image": image,
             "label": label,
-            "orig_t2stack_shape": orig_shape,
-            "orig_t2stack_spacing": orig_spacing,
         }
 
         if noise is not None:

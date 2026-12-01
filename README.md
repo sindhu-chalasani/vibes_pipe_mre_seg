@@ -60,13 +60,17 @@ conda install -n torch3090 pytorch torchvision torchaudio pytorch-cuda=12.1 -c p
 
 ```bash
 conda activate torch3090
-pip install -e .                        # installs vibes_pipe as an editable package
+pip install monai scipy numpy nibabel opencv-python-headless pyyaml tqdm matplotlib
 pip install -r gui/backend/requirements.txt   # GUI backend deps
 ```
 
-Required packages (installed by the above):
-- `monai`, `scipy`, `numpy`, `opencv-python`, `tqdm`
-- `fastapi`, `uvicorn[standard]`, `pillow`, `python-multipart`
+There is no `setup.py`/`pyproject.toml`, so the package is not pip-installable.
+`scripts/train.py`, `scripts/infer.py` and `tests/conftest.py` put the repo on the
+import path themselves. For notebooks or `python -m ...` commands, set:
+
+```bash
+export PYTHONPATH=$PWD:$PWD/src   # the code imports both `src.vibes_pipe` and `vibes_pipe`
+```
 
 ### 2.4 Install Node.js (GUI only)
 
@@ -99,7 +103,7 @@ vibes_pipe/
 ├── configs/                  ← YAML run configs
 │   ├── probabilistic_train.yaml
 │   ├── deterministic_train.yaml
-│   ├── preprocess_full.yaml
+│   ├── preprocess.yaml       ← data, preprocess, augmentation, dataloader
 │   ├── augmentation.yaml
 │   └── infer/infer_1.yaml
 ├── experiments/              ← one subfolder per experiment (data NOT committed)
@@ -114,6 +118,7 @@ vibes_pipe/
 │               └── subject_noise.mat  (optional)
 ├── checkpoints/              ← saved model weights (.pt) and training history (.json)
 ├── output/                   ← InferenceEngine output (one subfolder per subject)
+├── scripts/                  ← train.py, infer.py entry points
 ├── src/vibes_pipe/           ← all Python source
 │   ├── cli/                  ← pipeline_cli.py, workspace_prep.py
 │   ├── data/                 ← ManifestDataset, Preprocessor, io_mat
@@ -208,12 +213,11 @@ workspace_root/
 | `configs/probabilistic_train.yaml` | Probabilistic | Prior + posterior, KL warmup, `inject_latent: true` |
 | `configs/deterministic_train.yaml` | Deterministic | Plain U-Net + Fcomb head, `inject_latent: false` |
 
-Edit the config to point at your manifest and set output paths:
+The training YAMLs hold model/loss/optimizer/trainer settings. Data, preprocessing,
+augmentation and dataloader settings come from `configs/preprocess.yaml`.
+Set output paths in the training YAML:
 
 ```yaml
-data:
-  manifest_path: experiments/<exp_name>/workspace_root/manifest.json
-
 trainer:
   save_path:         checkpoints/my_run_best.pt
   final_save_path:   checkpoints/my_run_last.pt
@@ -225,17 +229,12 @@ trainer:
 ```bash
 conda activate torch3090
 
-python -c "
-from src.vibes_pipe.training.builders import build_engine
-from src.vibes_pipe.data.builders import build_data
-from src.vibes_pipe.utils.config import load_config
-
-cfg = load_config('configs/probabilistic_train.yaml')
-data = build_data(cfg)
-engine = build_engine(cfg)
-engine.fit(data['train_loader'], data['val_loader'])
-"
+python scripts/train.py \
+  --config   configs/probabilistic_train.yaml \
+  --manifest experiments/<exp_name>/workspace_root/manifest.json
 ```
+
+Optional overrides: `--data-config` (default `configs/preprocess.yaml`), `--device cpu`, `--epochs N`.
 
 Or use the notebook `usage.ipynb` which has the same flow with cells you can run step-by-step.
 
@@ -276,42 +275,47 @@ loss:
 
 ```yaml
 # configs/infer/infer_1.yaml
-inference:
-  device: cuda
-  checkpoint_path: checkpoints/my_run_best.pt
-  save_dir: output/my_run_results
-  n_mc_samples: 6       # number of MC forward passes (probabilistic mode)
-  calculate_metrics: true
-  save_predictions: true
-  threshold: 0.5
-  subject_shapes_json_path: null   # optional: path to JSON with original image shapes for resizing back
+model_config: configs/probabilistic_train.yaml   # architecture; must match the checkpoint
+data_config: configs/preprocess.yaml             # preprocessing; must match training
 
-# Reuse the same data/preprocess/dataloader sections from your training config
 data:
   manifest_path: experiments/<exp_name>/workspace_root/manifest.json
+
+inference:
+  device: cuda                     # falls back to cpu if CUDA is unavailable
+  checkpoint_path: last_model.pt
+  save_dir: output/infer_1
+  split: test
+  n_mc_samples: 6                  # deterministic models always produce 1 sample
+  window_size: null                # null = full volume; e.g. [96, 96, 48] for sliding window
+  threshold: 0.5
+  calculate_metrics: true
+  save_predictions: true
 ```
+
+Predictions are resized back to each subject's original t2stack shape (read from
+`manifest.json`), so they line up with `t2stack.mat` and `GT(human).mat`. Dice is
+computed at that original resolution.
 
 ### 6.2 Run inference
 
 ```bash
 conda activate torch3090
 
-python -c "
-from src.vibes_pipe.infer.builders import build_inference_engine
-from src.vibes_pipe.utils.config import load_config
+python scripts/infer.py \
+  --config   configs/infer/infer_1.yaml \
+  --manifest experiments/<exp_name>/workspace_root/manifest.json
+```
 
-cfg = load_config('configs/infer/infer_1.yaml')
-engine, meta = build_inference_engine(cfg)
-print(f'Loaded checkpoint epoch={meta[\"epoch\"]}, val_dice={meta[\"val_dice\"]:.4f}')
+Optional overrides: `--checkpoint`, `--model-config`, `--save-dir`, `--split`, `--device`, `--n-mc-samples`.
+For a deterministic checkpoint pass `--model-config configs/deterministic_train.yaml`.
 
-summary = engine.run_inference(
-    n_mc_samples=cfg['inference']['n_mc_samples'],
-    calculate_metrics=cfg['inference']['calculate_metrics'],
-    save_predictions=cfg['inference']['save_predictions'],
-    threshold=cfg['inference']['threshold'],
-)
-print(summary)
-"
+From Python:
+
+```python
+from src.vibes_pipe.infer import build_inference_engine
+engine, meta = build_inference_engine(cfg)   # cfg = the YAML above as a dict
+summary = engine.run_inference(n_mc_samples=6)
 ```
 
 ### 6.3 What inference produces
@@ -326,7 +330,7 @@ output/my_run_results/
     pred_mask.npy      ← thresholded binary mask [H, W, D] uint8
     pred_mask.mat      ← same, in .mat format
     mc_samples.npy     ← all K probability maps [K, C, H, W, D] float32
-    meta.json          ← {id, scanner_type, dice, n_mc_samples, mean_entropy, ged, …}
+    meta.json          ← {id, scanner_type, dice, sample_dice, n_mc_samples, mean_entropy, ged, mean_std, latent, …}
   summary.json         ← aggregate metrics across all subjects
 ```
 

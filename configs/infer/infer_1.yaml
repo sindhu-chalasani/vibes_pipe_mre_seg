@@ -1,0 +1,18 @@
+# Inference config. Model architecture comes from `model_config` and must match
+# the checkpoint; preprocessing comes from `data_config` and must match training.
+model_config: configs/probabilistic_train.yaml   # use deterministic_train.yaml for a deterministic checkpoint
+data_config: configs/preprocess.yaml
+
+data:
+  manifest_path: experiments/<exp_name>/workspace_root/manifest.json   # or pass --manifest
+
+inference:
+  device: cuda                     # falls back to cpu if CUDA is unavailable
+  checkpoint_path: last_model.pt   # probabilistic model checkpoint
+  save_dir: output/infer_1         # point the GUI's OUTPUT_DIR here
+  split: test
+  n_mc_samples: 6                  # deterministic models always produce 1 sample
+  window_size: null                # null = full volume; e.g. [96, 96, 48] for sliding window
+  threshold: 0.5
+  calculate_metrics: true
+  save_predictions: true

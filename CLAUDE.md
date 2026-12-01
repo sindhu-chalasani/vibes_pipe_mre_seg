@@ -38,6 +38,7 @@ All phases (0–6) complete. Full setup, pipeline, and GUI usage documented in `
 | Inference / MC | `src/vibes_pipe/infer/monte_carlo_sampling.py` — `monte_carlo_sampling()` |
 | Metrics | `src/vibes_pipe/metric/eval_metrics.py` — Dice, IoU, HD95, SurfaceDice |
 | CLI | `src/vibes_pipe/cli/pipeline_cli.py` |
+| Entry scripts | `scripts/train.py`, `scripts/infer.py` (set up the import path themselves) |
 | Config loader | `src/vibes_pipe/utils/config.py` |
 
 ## Data layout

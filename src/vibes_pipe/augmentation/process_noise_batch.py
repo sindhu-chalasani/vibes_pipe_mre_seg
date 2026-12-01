@@ -326,5 +326,5 @@ def run_batch(manifest_path, verbose: bool = True) -> Dict[str, Dict[str, Any]]:
 
 
 if __name__ == "__main__":
-    manifest_path = "/home/smooi/Desktop/vibes_pipe/experiments/toast_data/workspace_root/manifest.json"
+    manifest_path = "experiments/<exp_name>/workspace_root/manifest.json"
     run_batch(manifest_path)

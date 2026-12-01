@@ -17,6 +17,7 @@ def build_engine(cfg: Dict[str, Any]):
     fast_val = engine_cfg.get("fast_val", True)
     log_every = engine_cfg.get("log_every", 1)
     save_path = engine_cfg.get("save_path", "best_model.pt")
+    final_save_path = engine_cfg.get("final_save_path", "last_model.pt")
     history_save_path = engine_cfg.get("history_save_path", "train_history.json")
 
     model = build_model(cfg)
@@ -33,6 +34,7 @@ def build_engine(cfg: Dict[str, Any]):
         fast_val=fast_val,
         log_every=log_every,
         save_path=save_path,
+        final_save_path=final_save_path,
         history_save_path=history_save_path,
     )
 

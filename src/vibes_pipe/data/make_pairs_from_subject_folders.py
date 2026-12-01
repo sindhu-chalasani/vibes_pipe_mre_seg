@@ -63,7 +63,7 @@ def collect_subjects(
             continue
         
         scanner_type = None
-        # Handle for Helen's Run only
+        # Scanner type is inferred from the subject ID prefix (G = GE, S = SIEMENS)
         # For the future label on scanners, it is depending on the person who run "process_noise_batch..."
         if subj_id.startswith("G"):
             scanner_type = "GE"
