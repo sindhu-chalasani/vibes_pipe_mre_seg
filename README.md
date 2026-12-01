@@ -202,6 +202,21 @@ workspace_root/
 
 `manifest.json` is the single source of truth for all downstream steps.
 
+### 4.4 Exclusion masks (`maskx`)
+
+Some datasets provide an *exclusion* mask instead of a brain mask: hand-drawn regions
+(eyes, face tissue) to remove from an intensity-thresholded image. Convert them after prep:
+
+```bash
+python scripts/convert_exclusion_masks.py experiments/<exp_name>/workspace_root/manifest.json
+```
+
+This writes `<split>/<id>/real_mask.mat` = `abs(1 - maskx) AND (t2stack > Otsu threshold)`,
+points `files["GT(human)"]` at it and keeps the original under `files["maskx"]`
+(previous manifest saved as `manifest.json.bak`). Training, inference Dice and the GUI
+then use `real_mask`. `scripts/check_real_mask.py` compares this definition against
+model predictions.
+
 ---
 
 ## 5. Training

@@ -14,6 +14,9 @@ import json, sys
 from pathlib import Path
 import numpy as np, scipy.io as sio
 
+sys.path[:0] = [str(Path(__file__).resolve().parents[1])]
+from src.vibes_pipe.data.masks import otsu_threshold as otsu  # noqa: E402
+
 out, m = Path(sys.argv[1]), json.load(open(sys.argv[2]))
 ws = Path(m["workspace_root"])
 
@@ -28,21 +31,14 @@ def dice(a, b):
     return 2 * (a & b).sum() / max(a.sum() + b.sum(), 1)
 
 
-def otsu(img):
-    hist, edges = np.histogram(img, bins=256)
-    centers = (edges[:-1] + edges[1:]) / 2
-    w0 = np.cumsum(hist); w1 = w0[-1] - w0
-    m0 = np.cumsum(hist * centers) / np.maximum(w0, 1)
-    m1 = ((hist * centers).sum() - np.cumsum(hist * centers)) / np.maximum(w1, 1)
-    return centers[np.argmax(w0 * w1 * (m0 - m1) ** 2)]
-
-
 print(f"{'id':24} {'maskx values':18} {'zero bg':>7}   {'nonzero: vol%':>13} {'dice':>6}   {'otsu: vol%':>10} {'dice':>6}")
 rows = []
 for p in sorted(m["pairs"], key=lambda p: p["id"]):
     if not (out / p["id"] / "pred_mask.npy").exists():
         continue
-    mx, img = load(p["files"]["GT(human)"]["dst"]), load(p["files"]["t2stack"]["dst"])
+    # after convert_exclusion_masks.py, GT(human) is real_mask and the original lives under "maskx"
+    maskx_entry = p["files"].get("maskx") or p["files"]["GT(human)"]
+    mx, img = load(maskx_entry["dst"]), load(p["files"]["t2stack"]["dst"])
     pred = np.load(out / p["id"] / "pred_mask.npy") > 0.5
     keep = np.abs(1 - mx) > 0.5                       # mentor's abs(1 - maskx)
 

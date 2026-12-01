@@ -9,6 +9,16 @@ from src.vibes_pipe.data.transforms import Preprocessor
 from src.vibes_pipe.infer.engine import InferenceEngine
 from src.vibes_pipe.infer.load_model import load_model
 
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _config_path(path: str) -> Path:
+    """Resolve a config path from the current directory, falling back to the repo root."""
+    p = Path(path).expanduser()
+    if not p.is_absolute() and not p.exists() and (REPO_ROOT / p).exists():
+        return REPO_ROOT / p
+    return p
+
 
 def resolve_inference_cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
     """
@@ -19,11 +29,11 @@ def resolve_inference_cfg(cfg: Dict[str, Any]) -> Dict[str, Any]:
     cfg = dict(cfg)
     model_cfg_path = cfg.get("model_config")
     if "model" not in cfg and model_cfg_path:
-        cfg["model"] = yaml.safe_load(Path(model_cfg_path).expanduser().read_text())["model"]
+        cfg["model"] = yaml.safe_load(_config_path(model_cfg_path).read_text())["model"]
 
     data_cfg_path = cfg.get("data_config")
     if data_cfg_path:
-        data_cfg = yaml.safe_load(Path(data_cfg_path).expanduser().read_text())
+        data_cfg = yaml.safe_load(_config_path(data_cfg_path).read_text())
         for key in ("data", "preprocess"):
             merged = dict(data_cfg.get(key, {}))
             merged.update(cfg.get(key, {}) or {})

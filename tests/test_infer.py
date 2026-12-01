@@ -98,3 +98,18 @@ def test_load_model_roundtrip(tmp_path):
     loaded, meta = load_model(ckpt, cfg=cfg, device="cpu")
     assert meta["epoch"] == 3 and meta["val_dice"] == pytest.approx(0.5)
     assert not loaded.training
+
+
+def test_real_mask_from_exclusion_removes_background_and_maskx():
+    from src.vibes_pipe.data.masks import real_mask_from_exclusion
+
+    rng = np.random.default_rng(0)
+    image = rng.normal(10, 2, (32, 32, 8)).astype(np.float32)   # dark noisy background
+    brain = np.zeros(image.shape, bool); brain[8:24, 8:24, 2:6] = True
+    eyes = np.zeros(image.shape, bool); eyes[1:5, 10:20, 2:4] = True
+    image[brain | eyes] = 100.0                                   # both bright
+    maskx = eyes.astype(np.uint8)                                 # hand-drawn exclusion over the eyes
+
+    real = real_mask_from_exclusion(image, maskx)
+    assert real.dtype == np.uint8
+    assert np.array_equal(real.astype(bool), brain)
