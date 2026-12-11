@@ -373,6 +373,31 @@ output/my_run_results/
 
 These files are read directly by the GUI.
 
+### 6.4 Post-processing the predicted mask (optional)
+
+Simple clean-up of `pred_mask` can add Dice without retraining:
+
+- `keep_largest`: keep only the largest connected blob (drops stray islands)
+- `min_size`: or drop only blobs smaller than N voxels
+- `fill_holes`: `"3d"` fills cavities fully enclosed in 3-D; `"2d"` fills slice by slice, which also fills ventricles (hurts if your GT excludes them)
+
+Measure it first on results you already have. This needs no GPU and doesn't re-run inference:
+
+```bash
+python scripts/eval_postprocess.py --output-dir output/<run> \
+  --manifest experiments/<exp_name>/workspace_root/manifest.json
+```
+
+It prints mean Dice for each threshold × option, how many subjects each helps or hurts, and the YAML to enable the best one:
+
+```yaml
+inference:
+  threshold: 0.5
+  postprocess: {keep_largest: true, fill_holes: false}
+```
+
+With post-processing on, `pred_mask` is cleaned, and `meta.json`/`summary.json` report both `dice` and `dice_raw`. `prob_map` and `mc_samples` stay raw.
+
 ---
 
 ## 7. Prediction Viewer GUI

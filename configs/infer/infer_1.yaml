@@ -14,5 +14,9 @@ inference:
   n_mc_samples: 6                  # deterministic models always produce 1 sample
   window_size: null                # null = full volume; e.g. [96, 96, 48] for sliding window
   threshold: 0.5
+  postprocess:                     # clean-up of pred_mask; measure first with scripts/eval_postprocess.py
+    keep_largest: false            # keep only the largest connected blob
+    min_size: 0                    # or: drop blobs smaller than this (voxels); ignored if keep_largest
+    fill_holes: false              # false | "3d" (enclosed cavities) | "2d" (per slice, also fills ventricles)
   calculate_metrics: true
   save_predictions: true

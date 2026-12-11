@@ -27,6 +27,7 @@ from tqdm import tqdm
 from src.vibes_pipe.data.dataset import ManifestDataset
 from src.vibes_pipe.data.io_mat import load_mat_dict, find_primary_array
 from src.vibes_pipe.infer.monte_carlo_sampling import monte_carlo_sampling
+from src.vibes_pipe.infer.postprocess import is_enabled, postprocess_from_cfg
 
 
 def _dice(pred: np.ndarray, gt: np.ndarray, eps: float = 1e-6) -> float:
@@ -87,7 +88,11 @@ class InferenceEngine:
         save_predictions: bool = True,
         threshold: float = 0.5,
         window_size: Optional[Sequence[int]] = None,
+        postprocess: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
+        """postprocess: optional clean-up of pred_mask (see infer/postprocess.py). prob_map
+        and mc_samples are always saved raw; meta.json keeps both dice and dice_raw."""
+        postprocess = postprocess if is_enabled(postprocess) else None
         self.save_dir.mkdir(parents=True, exist_ok=True)
         self.model.to(self.device)
         self.model.eval()
@@ -107,15 +112,17 @@ class InferenceEngine:
             orig_shape = self._orig_shape(sid) or model_shape
             samples = _resize(mc["samples"][:, 0], orig_shape, mode="trilinear")  # [K, C, H, W, D]
             prob_map = samples.mean(axis=0)                                       # [C, H, W, D]
-            pred_mask = (prob_map[0] > threshold).astype(np.uint8)                # [H, W, D]
+            raw_mask = (prob_map[0] > threshold).astype(np.uint8)                 # [H, W, D]
+            pred_mask = postprocess_from_cfg(raw_mask, postprocess) if postprocess else raw_mask
 
-            dice, sample_dice = None, None
+            dice, dice_raw, sample_dice = None, None, None
             if calculate_metrics:
                 gt = self._load_gt(sid)
                 if gt is not None:
                     if gt.shape != pred_mask.shape:
                         gt = _resize(gt[None, None], pred_mask.shape, mode="nearest")[0, 0]
                     dice = _dice(pred_mask, gt)
+                    dice_raw = _dice(raw_mask, gt)
                     sample_dice = [_dice(s[0] > threshold, gt) for s in samples]
 
             unc = mc["uncertainty"]
@@ -124,6 +131,8 @@ class InferenceEngine:
                 "split": self.dataset.split,
                 "scanner_type": item.get("scanner_type"),
                 "dice": dice,
+                "dice_raw": dice_raw,              # before post-processing (= dice if none)
+                "postprocess": postprocess,
                 "sample_dice": sample_dice,
                 "n_mc_samples": int(samples.shape[0]),
                 # uncertainty is computed at model resolution, before resizing back
@@ -155,6 +164,7 @@ class InferenceEngine:
                 pbar.set_postfix({"dice": f"{dice:.4f}", "ged": f"{meta['ged']:.4f}"})
 
         summary = self._summarize(per_subject, n_mc_samples, threshold)
+        summary["postprocess"] = postprocess
         (self.save_dir / "summary.json").write_text(json.dumps(summary, indent=2))
         return summary
 
@@ -177,8 +187,8 @@ class InferenceEngine:
             "threshold": threshold,
             "checkpoint": self.checkpoint_meta,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
-            "metrics": {k: stats(k) for k in ("dice", "ged", "mean_entropy", "mean_std", "sample_diversity")},
+            "metrics": {k: stats(k) for k in ("dice", "dice_raw", "ged", "mean_entropy", "mean_std", "sample_diversity")},
             "subjects": [
-                {k: m[k] for k in ("id", "scanner_type", "dice", "ged", "mean_entropy")} for m in per_subject
+                {k: m[k] for k in ("id", "scanner_type", "dice", "dice_raw", "ged", "mean_entropy")} for m in per_subject
             ],
         }

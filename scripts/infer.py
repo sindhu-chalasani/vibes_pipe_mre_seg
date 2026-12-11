@@ -53,6 +53,7 @@ def main() -> int:
         save_predictions=inf.get("save_predictions", True),
         threshold=inf.get("threshold", 0.5),
         window_size=tuple(window) if window else None,
+        postprocess=inf.get("postprocess"),
     )
     print(json.dumps(summary["metrics"], indent=2))
     print(f"Outputs written to {engine.save_dir}")
