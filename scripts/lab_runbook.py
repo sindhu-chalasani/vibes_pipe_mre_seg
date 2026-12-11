@@ -93,6 +93,7 @@ def main() -> int:
     ap.add_argument("--baseline", default="output/infer_realmask", help="Existing inference output of the original model.")
     ap.add_argument("--name", default="lab_ft1", help="Run name: checkpoints/<name>_*.pt, output/infer_<name>.")
     ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--lr-schedule", choices=["constant", "cosine"], help="Passed to train.py.")
     ap.add_argument("--train-config", default="configs/probabilistic_train.yaml")
     ap.add_argument("--infer-config", default="configs/infer/infer_1.yaml")
     ap.add_argument("--split", help="Split for step 4 (default: the baseline's split, else test).")
@@ -141,6 +142,7 @@ def main() -> int:
             banner(3, f"fine-tune {args.checkpoint} for {args.epochs} epochs  (the long one)")
             run([PY, "scripts/train.py", "--config", args.train_config, "--manifest", args.manifest,
                  "--init-checkpoint", args.checkpoint, "--run-name", args.name, "--epochs", str(args.epochs)]
+                + (["--lr-schedule", args.lr_schedule] if args.lr_schedule else [])
                 + (["--device", args.device] if args.device else []),
                 logs / "3_finetune.log")
         elif s == 4:

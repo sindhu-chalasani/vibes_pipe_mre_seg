@@ -16,6 +16,7 @@ class TrainEngine:
         model: nn.Module,
         criterion,
         optimizer,
+        scheduler=None,
         device: str = "cpu",
         num_epochs: int = 100,
         grad_clip: Optional[float] = 1.0,
@@ -28,6 +29,7 @@ class TrainEngine:
         self.model = model
         self.criterion = criterion
         self.optimizer = optimizer
+        self.scheduler = scheduler   # stepped once per epoch (e.g. cosine decay); None = constant lr
         self.device = device
 
         self.num_epochs = num_epochs
@@ -159,6 +161,9 @@ class TrainEngine:
                     f"Val Loss:{avg_val_loss:.4f} "
                     f"Val Dice:{avg_val_dice:.4f}"
                 )
+
+            if self.scheduler is not None:
+                self.scheduler.step()
 
             # write history every epoch so an interrupted run still leaves a record
             with open(self.history_save_path, "w") as f:

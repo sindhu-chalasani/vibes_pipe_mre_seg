@@ -43,6 +43,8 @@ def main() -> int:
     ap.add_argument("--init-checkpoint", help="Start from these model weights (fine-tuning). "
                                               "Optimizer state is not restored.")
     ap.add_argument("--lr", type=float, help="Learning rate. Default when fine-tuning: 1e-4.")
+    ap.add_argument("--lr-schedule", choices=["constant", "cosine"],
+                    help="cosine = decay the lr smoothly to 1%% of its start by the last epoch.")
     ap.add_argument("--beta-warmup", type=int, help="KL warmup epochs. Default when fine-tuning: 0 "
                                                    "(the pretrained latent space is kept from epoch 1).")
     args = ap.parse_args()
@@ -75,6 +77,8 @@ def main() -> int:
         optim_kwargs["lr"] = args.lr
     elif init_ckpt:
         optim_kwargs["lr"] = 1e-4
+    if args.lr_schedule:
+        trainer["lr_schedule"] = args.lr_schedule
     if args.beta_warmup is not None:
         loss_kwargs["beta_warmup"] = args.beta_warmup
     elif init_ckpt and "beta_warmup" in loss_kwargs:
@@ -119,7 +123,8 @@ def main() -> int:
                              f"(probabilistic vs deterministic, or different feature_channels?):\n{e}")
         epoch = ckpt.get("epoch", "?") if isinstance(ckpt, dict) else "?"
         print(f"fine-tuning from {init_path} (epoch {epoch}); lr={optim_kwargs.get('lr', 'default')}, "
-              f"beta_warmup={loss_kwargs.get('beta_warmup', 'n/a')}")
+              f"beta_warmup={loss_kwargs.get('beta_warmup', 'n/a')}, "
+              f"lr_schedule={trainer.get('lr_schedule') or 'constant'}")
     print(f"checkpoints: best -> {trainer['save_path']}, last -> {trainer['final_save_path']}")
     engine.fit(data["train_loader"], data["val_loader"], validate_first=bool(init_ckpt))
     return 0

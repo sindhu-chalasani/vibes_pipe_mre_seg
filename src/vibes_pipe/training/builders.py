@@ -4,7 +4,7 @@ from typing import Any, Dict
 # import all other builder functions
 from src.vibes_pipe.models.builders import build_model
 from src.vibes_pipe.losses.builders import build_loss
-from src.vibes_pipe.optim.builders import build_optimizer
+from src.vibes_pipe.optim.builders import build_optimizer, build_scheduler
 from src.vibes_pipe.training.engine import TrainEngine
 
 
@@ -23,11 +23,13 @@ def build_engine(cfg: Dict[str, Any]):
     model = build_model(cfg)
     criterion = build_loss(cfg)
     optimizer = build_optimizer(cfg, model)
+    scheduler = build_scheduler(cfg, optimizer, num_epochs)
 
     engine = TrainEngine(
         model=model,
         criterion=criterion,
         optimizer=optimizer,
+        scheduler=scheduler,
         device=device,
         num_epochs=num_epochs,
         grad_clip=grad_clip,

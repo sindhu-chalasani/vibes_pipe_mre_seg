@@ -448,7 +448,19 @@ python scripts/lab_runbook.py \
 4. **Inference** with the original and the fine-tuned model, same seed and same code.
 5. **Comparison** of the two.
 
-`--only 1,2` runs just the quick, GPU-free checks; `--start 4` resumes after a finished fine-tune.
+`--only 1,2` runs just the quick, GPU-free checks; `--start 4` resumes after a finished fine-tune. `--lr-schedule cosine` is passed through to training.
+
+### 6.7 Diagnosing the remaining error
+
+```bash
+python scripts/diagnose_ceiling.py --manifest experiments/<exp_name>/workspace_root/manifest.json \
+  --pred-dir output/<run> [--split test] [--csv diag.csv]
+```
+
+No GPU needed. It reports three things, then prints a short plain-language reading:
+1. **Resampling ceiling:** the score a *perfect* model would get after the resize to model resolution and back. If the model is close to it, the fix is resolution, not training.
+2. **Label noise in the GT masks:** stray specks, holes, and how ragged the edges are compared with the model's own output.
+3. **Where the model's errors are:** at the boundary or far from it, over- vs under-segmentation, along the slice axis, and near `maskx` exclusion regions.
 
 ---
 
@@ -568,6 +580,7 @@ Notes:
 | `grad_clip` | 1.0 | Gradient clipping norm |
 | `fast_val` | false | `true` scores only the first val batch each epoch: faster, but the best-checkpoint choice becomes noisy |
 | `log_every` | 1 | Print log every N epochs |
+| `lr_schedule` | constant | `cosine` decays the learning rate smoothly to `lr_min` (default 1% of the start) by the last epoch; also `train.py --lr-schedule cosine` |
 
 ### Preprocessing (`preprocess`)
 

@@ -38,7 +38,7 @@ All phases (0–6) complete. Full setup, pipeline, and GUI usage documented in `
 | Inference / MC | `src/vibes_pipe/infer/monte_carlo_sampling.py` — `monte_carlo_sampling()` |
 | Post-processing | `src/vibes_pipe/infer/postprocess.py` (largest component / hole filling, `inference.postprocess`); measure with `scripts/eval_postprocess.py` |
 | Metrics | `src/vibes_pipe/metric/eval_metrics.py` — Dice, IoU, `hd95()`, `surface_dice()` (numpy, mm via spacing); inference writes them to meta/summary |
-| Evaluating outputs | `src/vibes_pipe/infer/evaluate.py` (GT loading/scoring of saved runs); `scripts/compare_runs.py`, `scripts/lab_runbook.py` |
+| Evaluating outputs | `src/vibes_pipe/infer/evaluate.py` (GT loading/scoring of saved runs); `scripts/compare_runs.py`, `scripts/lab_runbook.py`, `scripts/diagnose_ceiling.py` (resampling ceiling, label noise, error location) |
 | CLI | `src/vibes_pipe/cli/pipeline_cli.py` |
 | Entry scripts | `scripts/train.py`, `scripts/infer.py` (set up the import path themselves) |
 | Config loader | `src/vibes_pipe/utils/config.py` |
@@ -64,7 +64,7 @@ seed, device
 model:   {class_name, kwargs}    # ProbUNet3D kwargs
 loss:    {class_name, kwargs}    # ProbUNetLoss → recon_loss → FocalDiceComboLoss
 optimizer: {class_name, kwargs}
-trainer: {num_epochs, grad_clip, fast_val, save_path, final_save_path, history_save_path}
+trainer: {num_epochs, grad_clip, fast_val, lr_schedule, save_path, final_save_path, history_save_path}
 data:    {manifest_path, label_mode, cache, cache_dir}   # preprocessed volumes cached in <ws>/.preproc_cache
 augmentation: {enabled, apply_prob, spatial_transforms, noise_augment}   # train split only
 dataloader:   {batch_size, num_workers (auto), pin_memory}
