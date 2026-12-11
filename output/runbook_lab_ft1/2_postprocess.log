@@ -1,0 +1,70 @@
+
+1 subjects scored
+2 subjects scored
+3 subjects scored
+4 subjects scored
+5 subjects scored
+6 subjects scored
+7 subjects scored
+8 subjects scored
+9 subjects scored
+10 subjects scored
+11 subjects scored
+12 subjects scored
+13 subjects scored
+14 subjects scored
+15 subjects scored
+16 subjects scored
+17 subjects scored
+18 subjects scored
+19 subjects scored
+20 subjects scored
+21 subjects scored
+22 subjects scored
+23 subjects scored
+24 subjects scored
+25 subjects scored
+26 subjects scored
+
+26 subjects. Baseline = threshold 0.5, no post-processing (what inference reports now).
+
+threshold  post-processing  mean Dice  vs base     min   helped/hurt
+     0.40  none                0.9177  -0.0008  0.8844     2 / 22
+     0.40  largest             0.9177  -0.0008  0.8844     2 / 22
+     0.40  fill3d              0.9177  -0.0008  0.8844     2 / 22
+     0.40  largest+fill3d      0.9177  -0.0008  0.8844     2 / 22
+     0.40  fill2d              0.9176  -0.0008  0.8843     2 / 22
+     0.40  largest+fill2d      0.9176  -0.0008  0.8843     2 / 22
+     0.50  none                0.9184  +0.0000  0.8854     0 / 0
+     0.50  largest             0.9184  -0.0000  0.8854     0 / 0
+     0.50  fill3d              0.9184  +0.0000  0.8854     0 / 0
+     0.50  largest+fill3d      0.9184  -0.0000  0.8854     0 / 0
+     0.50  fill2d              0.9184  -0.0000  0.8853     0 / 2
+     0.50  largest+fill2d      0.9184  -0.0000  0.8853     0 / 2
+     0.60  none                0.9199  +0.0015  0.8876    26 / 0
+     0.60  largest             0.9199  +0.0015  0.8876    26 / 0
+     0.60  fill3d              0.9199  +0.0015  0.8876    26 / 0
+     0.60  largest+fill3d      0.9199  +0.0015  0.8876    26 / 0
+     0.60  fill2d              0.9199  +0.0015  0.8877    25 / 0
+     0.60  largest+fill2d      0.9199  +0.0015  0.8876    25 / 0
+
+Best: threshold 0.6, none -> mean Dice 0.9199 (+0.0015 vs baseline)
+
+Per-subject change for the best option (largest changes first):
+  2023-U7487-3699-LH-01        0.8854 -> 0.8880  (+0.0026)
+  2023-U7487-1638-BL-01        0.9302 -> 0.9326  (+0.0024)
+  2023-U7487-0073-DD-02        0.8922 -> 0.8945  (+0.0023)
+  2023-U7487-0812-VD-01        0.9324 -> 0.9347  (+0.0023)
+  2023-U7487-3715-AO-01        0.9431 -> 0.9453  (+0.0023)
+  2023-U7487-0102-JD-02        0.9126 -> 0.9147  (+0.0022)
+  2023-U7487-0267-JA-02        0.9089 -> 0.9111  (+0.0021)
+  2023-U7487-1006-SM-01        0.9372 -> 0.9394  (+0.0021)
+  2023-U7487-0881-JC-01        0.8860 -> 0.8881  (+0.0021)
+  2023-U7487-0318-NK-02        0.9401 -> 0.9422  (+0.0021)
+
+To use it, in configs/infer/<your config>.yaml set:
+  threshold: 0.6
+  postprocess: {keep_largest: false, fill_holes: false}
+Small gains (< ~0.002) are within noise for this many subjects; not worth enabling.
+
+Per-subject Dice written to /home/zhuoyu/vibes_pipe_mre_seg/output/runbook_lab_ft1/2_postprocess.csv

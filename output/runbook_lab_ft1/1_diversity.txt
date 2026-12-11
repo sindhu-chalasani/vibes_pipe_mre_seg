@@ -1,0 +1,6 @@
+26 subjects, 6 MC samples each
+GED (mean)               0.0054
+sample diversity (mean)  0.0001
+Dice spread across samples per subject: mean 0.0004, max 0.0010
+Best single sample vs mean prediction: +0.0002 Dice on average
+→ Samples are nearly identical: choosing the best of them in the GUI will barely change the labels. The pseudo-label loop needs a more varied model first.

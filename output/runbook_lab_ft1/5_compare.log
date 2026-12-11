@@ -1,0 +1,55 @@
+
+1 subjects scored
+2 subjects scored
+3 subjects scored
+4 subjects scored
+5 subjects scored
+6 subjects scored
+7 subjects scored
+8 subjects scored
+9 subjects scored
+10 subjects scored
+11 subjects scored
+12 subjects scored
+13 subjects scored
+14 subjects scored
+15 subjects scored
+16 subjects scored
+17 subjects scored
+18 subjects scored
+19 subjects scored
+20 subjects scored
+21 subjects scored
+22 subjects scored
+23 subjects scored
+24 subjects scored
+25 subjects scored
+26 subjects scored
+
+26 subjects in both runs.   A = /home/zhuoyu/vibes_pipe_mre_seg/output/infer_lab_ft1_original   B = /home/zhuoyu/vibes_pipe_mre_seg/output/infer_lab_ft1
+HD95 in mm; surface Dice tolerance 2 mm (1 voxel without spacing).
+
+metric          A mean   B mean    B - A  better  worse        p
+dice ↑          0.9184   0.9609  +0.0425      26      0    0.000
+surface_dice ↑   0.4737   0.8248  +0.3511      26      0    0.000
+hd95 ↓         27.6824  10.9907 -16.6917      26      0    0.000
+(↑ higher is better, ↓ lower is better; p < 0.05 = difference unlikely to be chance)
+
+Biggest Dice changes (B - A):
+  2023-U7487-3699-LH-01        NONE     0.8852 -> 0.9517  (+0.0665)
+  2023-U7487-0881-JC-01        NONE     0.8860 -> 0.9483  (+0.0623)
+  2023-U7487-1465-SW-01        NONE     0.8869 -> 0.9478  (+0.0608)
+  2023-U7487-0073-DD-02        NONE     0.8922 -> 0.9506  (+0.0584)
+  2023-U7487-0942-DT-01        NONE     0.9077 -> 0.9627  (+0.0550)
+  2023-U7487-0501-BE-01        NONE     0.9040 -> 0.9585  (+0.0545)
+  2023-U7487-1167-KS-01        NONE     0.9202 -> 0.9669  (+0.0467)
+  2023-U7487-0203-JK-02        NONE     0.9263 -> 0.9707  (+0.0444)
+
+Lowest Dice in B (worth a look in the GUI):
+  2023-U7487-1465-SW-01        NONE     Dice 0.9478  HD95 7.95
+  2023-U7487-0881-JC-01        NONE     Dice 0.9483  HD95 13.52
+  2023-U7487-0073-DD-02        NONE     Dice 0.9506  HD95 13.05
+  2023-U7487-0547-MT-01        NONE     Dice 0.9506  HD95 9.70
+  2023-U7487-3699-LH-01        NONE     Dice 0.9517  HD95 14.48
+
+Per-subject metrics written to /home/zhuoyu/vibes_pipe_mre_seg/output/runbook_lab_ft1/5_compare.csv
