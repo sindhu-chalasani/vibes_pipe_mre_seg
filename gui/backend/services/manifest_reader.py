@@ -54,9 +54,46 @@ def get_stiffness_path(manifest_path: Path, workspace_root: Path, subject_id: st
     return _resolve(workspace_root, nli["dst"])
 
 
-def write_pseudo_gt(workspace_root: Path, split: str, subject_id: str, mask_array: np.ndarray) -> Path:
+# Must match ManifestDataset's default pseudo_suffix (src/vibes_pipe/data/dataset.py)
+PSEUDO_GT_NAME = "pseudo_mask.mat"
+PSEUDO_GT_INFO = "pseudo_mask.json"
+
+
+def get_pseudo_gt_paths(manifest_path: Path, workspace_root: Path, subject_id: str) -> tuple[Path, Path] | None:
+    """(<ws>/<split>/<id>/pseudo_mask.mat, its .json sidecar), or None if the subject is not in the manifest."""
+    entry = get_subject_manifest_entry(manifest_path, subject_id)
+    if entry is None:
+        return None
+    sub_dir = workspace_root / entry.get("split", "train") / subject_id
+    return sub_dir / PSEUDO_GT_NAME, sub_dir / PSEUDO_GT_INFO
+
+
+def read_pseudo_gt_info(manifest_path: Path, workspace_root: Path, subject_id: str) -> dict | None:
+    """Export info for a subject, {} if a pseudo mask exists without a sidecar, None if there is none."""
+    paths = get_pseudo_gt_paths(manifest_path, workspace_root, subject_id)
+    if paths is None or not paths[0].exists():
+        return None
+    try:
+        return json.loads(paths[1].read_text())
+    except Exception:
+        return {}
+
+
+def write_pseudo_gt(workspace_root: Path, split: str, subject_id: str, mask_array: np.ndarray,
+                    info: dict | None = None) -> Path:
     out_dir = workspace_root / split / subject_id
     out_dir.mkdir(parents=True, exist_ok=True)
-    out_path = out_dir / "pseudo_mask.mat"
-    sio.savemat(str(out_path), {"data": mask_array})
+    out_path = out_dir / PSEUDO_GT_NAME
+    sio.savemat(str(out_path), {"data": mask_array}, do_compression=True)
+    if info is not None:
+        (out_dir / PSEUDO_GT_INFO).write_text(json.dumps(info, indent=2))
     return out_path
+
+
+def remove_pseudo_gt(manifest_path: Path, workspace_root: Path, subject_id: str) -> bool:
+    paths = get_pseudo_gt_paths(manifest_path, workspace_root, subject_id)
+    if paths is None or not paths[0].exists():
+        return False
+    for p in paths:
+        p.unlink(missing_ok=True)
+    return True

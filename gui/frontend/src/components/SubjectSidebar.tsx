@@ -35,6 +35,11 @@ function SubjectRow({ s, active, onClick }: { s: SubjectSummary; active: boolean
           ? <span className="text-teal-400" title="Stiffness available">◈ stiff</span>
           : <span className="text-gray-600" title="No stiffness yet">◈</span>}
       </div>
+      {s.pseudo_gt && (
+        <div className="text-xs text-emerald-400" title="Exported as pseudo-GT; used when training with --label-mode prefer_pseudo">
+          ✓ pseudo-GT{s.pseudo_gt.sample_index !== undefined ? `: sample ${s.pseudo_gt.sample_index + 1}` : ''}
+        </div>
+      )}
     </button>
   )
 }
@@ -49,6 +54,7 @@ export function SubjectSidebar({
   const { data: subjects, isLoading, isError } = useSubjects()
   const [search, setSearch] = useState('')
 
+  const nExported = (subjects ?? []).filter(s => s.pseudo_gt).length
   const filtered = (subjects ?? []).filter(s =>
     s.id.toLowerCase().includes(search.toLowerCase())
   )
@@ -56,7 +62,14 @@ export function SubjectSidebar({
   return (
     <aside className="w-64 shrink-0 flex flex-col bg-gray-900 border-r border-gray-800 h-screen">
       <div className="p-3 border-b border-gray-800">
-        <div className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Subjects</div>
+        <div className="flex items-baseline justify-between mb-2">
+          <span className="text-xs font-bold text-gray-400 uppercase tracking-widest">Subjects</span>
+          {subjects && subjects.length > 0 && (
+            <span className="text-xs text-gray-500" title="Subjects with an exported pseudo-GT">
+              {nExported} / {subjects.length} exported
+            </span>
+          )}
+        </div>
         <input
           type="text"
           placeholder="Search…"

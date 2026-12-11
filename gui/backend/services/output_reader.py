@@ -57,6 +57,17 @@ def load_npy_volume(output_dir: Path, subject_id: str, filename: str) -> np.ndar
         return None
 
 
+def npy_shape(output_dir: Path, subject_id: str, filename: str) -> list[int] | None:
+    """Shape of a saved .npy without reading its data."""
+    path = output_dir / subject_id / filename
+    if not path.exists():
+        return None
+    try:
+        return [int(n) for n in np.load(str(path), mmap_mode="r").shape]
+    except Exception:
+        return None
+
+
 def load_mat_volume(mat_path: Path) -> np.ndarray | None:
     """Load a .mat file and return the primary array."""
     if not mat_path.exists():

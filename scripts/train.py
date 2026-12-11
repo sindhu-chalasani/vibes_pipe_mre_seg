@@ -28,6 +28,9 @@ def main() -> int:
     ap.add_argument("--manifest", help="Override data.manifest_path.")
     ap.add_argument("--device", help="Override trainer.device (cuda / cpu / mps).")
     ap.add_argument("--epochs", type=int, help="Override trainer.num_epochs.")
+    ap.add_argument("--label-mode", choices=["gt", "pseudo", "prefer_pseudo"],
+                    help="Training labels: gt, pseudo (exported masks only), or prefer_pseudo "
+                         "(exported mask where one exists, else GT). Val/test always use GT.")
     args = ap.parse_args()
 
     cfg = yaml.safe_load(Path(args.config).read_text())
@@ -41,9 +44,16 @@ def main() -> int:
         cfg["trainer"]["device"] = args.device
     if args.epochs:
         cfg["trainer"]["num_epochs"] = args.epochs
+    if args.label_mode:
+        cfg["data"]["label_mode"] = args.label_mode
 
     data = build_data(cfg)
     print(f"train/val/test subjects: {len(data['train_ds'])}/{len(data['val_ds'])}/{len(data['test_ds'])}")
+    train_ds = data["train_ds"]
+    n_pseudo = sum(s.pseudo_mat is not None for s in train_ds.samples)
+    print(f"training labels: {train_ds.label_mode} ({n_pseudo} of {len(train_ds)} train subjects have an exported pseudo-GT)")
+    if train_ds.label_mode != "gt" and n_pseudo == 0:
+        print("  note: no pseudo_mask.mat found under the workspace train/ folders; training on GT only")
 
     engine = build_engine(cfg)
     engine.fit(data["train_loader"], data["val_loader"])

@@ -1,37 +1,25 @@
 #!/usr/bin/env bash
+# Development mode: backend with auto-reload on :$PORT, Vite dev server on :5173.
+# Needs Node/npm. For just using the GUI, run_prod.sh is simpler (no Node required).
 set -e
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(dirname "$SCRIPT_DIR")"
-
-# ── load .env ────────────────────────────────────────────────────────────────
-ENV_FILE="$SCRIPT_DIR/.env"
-if [ -f "$ENV_FILE" ]; then
-  set -a
-  source "$ENV_FILE"
-  set +a
-else
-  echo "⚠  $ENV_FILE not found. Copy .env.example to .env and fill in your paths."
+if ! command -v npm >/dev/null; then
+  echo "⚠  npm not found. Install Node.js, or use ./gui/run_prod.sh which serves the pre-built UI."
   exit 1
 fi
 
-PORT="${PORT:-8000}"
-
-# ── start backend ────────────────────────────────────────────────────────────
-echo "▶  Starting backend on :$PORT"
-conda run -n torch3090 \
-  python -m uvicorn gui.backend.main:app \
+echo "▶  Starting backend on :$PORT ($PYTHON)"
+"$PYTHON" -m uvicorn gui.backend.main:app \
   --host 0.0.0.0 --port "$PORT" --reload \
   --app-dir "$REPO_ROOT" &
 BACKEND_PID=$!
+trap 'kill $BACKEND_PID 2>/dev/null; exit 0' INT TERM EXIT
 
-# ── install frontend deps if needed ─────────────────────────────────────────
 if [ ! -d "$SCRIPT_DIR/frontend/node_modules" ]; then
   echo "▶  Installing frontend dependencies…"
-  conda run -n torch3090 npm install --prefix "$SCRIPT_DIR/frontend"
+  npm install --prefix "$SCRIPT_DIR/frontend"
 fi
 
-# ── start frontend dev server ────────────────────────────────────────────────
 echo "▶  Starting frontend dev server on :5173"
-trap "kill $BACKEND_PID 2>/dev/null; exit 0" INT TERM
-conda run -n torch3090 npm run --prefix "$SCRIPT_DIR/frontend" dev
+npm run --prefix "$SCRIPT_DIR/frontend" dev

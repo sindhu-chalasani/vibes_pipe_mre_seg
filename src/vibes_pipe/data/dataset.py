@@ -93,7 +93,7 @@ class ManifestDataset(Dataset):
         preprocessor: Optional[Preprocessor] = None,
         label_mode: LabelMode = "gt",
         pseudo_dir: str | Path | None = None,
-        pseudo_suffix: str = "pseudo.mat",
+        pseudo_suffix: str = "pseudo_mask.mat",   # what the GUI export writes
         return_dict: bool = True,
         transform: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
         augmenter: Optional[Callable[..., tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]]] = None,
@@ -109,8 +109,9 @@ class ManifestDataset(Dataset):
                 - "pseudo": require pseudo mask exists
                 - "prefer_pseudo": use pseudo if exists else GT
             pseudo_dir:
-                Directory to look for pseudo masks (workspace-relative or absolute).
-                Default behavior if provided: <pseudo_dir>/<split>/<id>/<pseudo_suffix>
+                Directory to look for pseudo masks: <pseudo_dir>/<split>/<id>/<pseudo_suffix>.
+                Defaults to the workspace root when label_mode is not "gt", which is
+                where the GUI's "Export as Pseudo-GT" writes.
             return_dict: if True returns dict with keys "image","label",... (MONAI-friendly)
             transform: optional callable applied after preprocessing (can be MONAI Compose later)
         """
@@ -132,6 +133,8 @@ class ManifestDataset(Dataset):
         ws_root = Path(workspace_root).expanduser().resolve() if workspace_root else Path(self.manifest["workspace_root"]).resolve()
         self.workspace_root = ws_root
 
+        if pseudo_dir is None and label_mode != "gt":
+            pseudo_dir = ws_root
         self.pseudo_dir = None if pseudo_dir is None else Path(pseudo_dir).expanduser().resolve()
         self.pseudo_suffix = pseudo_suffix
 

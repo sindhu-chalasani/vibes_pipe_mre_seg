@@ -16,11 +16,11 @@ Located in `gui/`. FastAPI backend + React/Vite frontend for reviewing MC predic
 | Services | `gui/backend/services/{output_reader,manifest_reader,slice_renderer}.py` |
 | Frontend entry | `gui/frontend/src/App.tsx` |
 | Components | `gui/frontend/src/components/` |
-| Run (dev) | `./gui/run_dev.sh` — backend `:8000`, UI `:5173` (requires `torch3090` conda env) |
-| Run (prod) | `./gui/run_prod.sh` — builds React, serves all from `:8000` |
+| Run (dev) | `./gui/run_dev.sh` — backend `:8000`, UI `:5173` (uses `python`/`npm` on PATH) |
+| Run (prod) | `./gui/run_prod.sh` — serves committed `frontend/dist` + API from `:8000`; `--build` rebuilds (needs npm) |
 | Roadmap | `gui_roadmap.md` |
 
-Key conventions: backend renders PNG slices server-side; frontend only displays `<img>`; pseudo-GT writes to `<workspace_root>/<split>/<id>/pseudo_mask.mat` matching `ManifestDataset` convention.
+Key conventions: backend renders PNG slices server-side; frontend only displays `<img>`; pseudo-GT writes to `<workspace_root>/<split>/<id>/pseudo_mask.mat` (+ `pseudo_mask.json` sidecar) matching `ManifestDataset`'s default `pseudo_suffix`; `scripts/train.py --label-mode prefer_pseudo` uses them for the train split only. Rebuild `frontend/dist` (`npm run build`) and commit it after UI changes.
 
 All phases (0–6) complete. Full setup, pipeline, and GUI usage documented in `README.md`.
 

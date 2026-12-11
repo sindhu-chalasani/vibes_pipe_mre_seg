@@ -8,6 +8,15 @@ export interface SubjectSummary {
   mean_std: number | null
   saved_at: string
   stiffness_available: boolean
+  /** Set when a sample has been exported as pseudo-GT; {} if the file exists without export info. */
+  pseudo_gt: PseudoGtInfo | null
+}
+
+export interface PseudoGtInfo {
+  sample_index?: number
+  threshold?: number
+  source_output_dir?: string
+  exported_at?: string
 }
 
 export interface SubjectDetail extends SubjectSummary {

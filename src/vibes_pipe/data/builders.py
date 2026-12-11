@@ -19,6 +19,13 @@ def build_data(cfg: Dict[str, Any]):
     if not manifest_path:
         raise ValueError("Missing cfg['data']['manifest_path'].")
 
+    # Which labels to train on: "gt" (default), "pseudo", or "prefer_pseudo" (pseudo mask
+    # where one was exported, GT otherwise). Only the train split uses it; val/test always
+    # score against GT. Read from data.label_mode, falling back to preprocess.dataset.
+    dataset_cfg = preprocess_cfg.get("dataset", {}) or {}
+    label_mode = data_cfg.get("label_mode") or dataset_cfg.get("label_mode") or "gt"
+    pseudo_dir = data_cfg.get("pseudo_dir") or dataset_cfg.get("pseudo_dir")
+
     preprocessor = Preprocessor(preprocess_cfg)
     train_augmenter = build_train_augmenter(augment_cfg) if augment_cfg else None
 
@@ -27,6 +34,8 @@ def build_data(cfg: Dict[str, Any]):
         split="train",
         preprocessor=preprocessor,
         augmenter=train_augmenter,
+        label_mode=label_mode,
+        pseudo_dir=pseudo_dir,
     )
 
     val_ds = ManifestDataset(

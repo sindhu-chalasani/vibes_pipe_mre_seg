@@ -72,7 +72,9 @@ import path themselves. For notebooks or `python -m ...` commands, set:
 export PYTHONPATH=$PWD:$PWD/src   # the code imports both `src.vibes_pipe` and `vibes_pipe`
 ```
 
-### 2.4 Install Node.js (GUI only)
+### 2.4 Install Node.js (optional: only to edit the GUI)
+
+The built UI is committed in `gui/frontend/dist`, so `./gui/run_prod.sh` works without Node. Install Node only for `run_dev.sh` or rebuilding:
 
 ```bash
 conda install -n torch3090 nodejs=20.17.0 -y
@@ -379,7 +381,21 @@ PORT=8000
 | `WORKSPACE_ROOT` | No | Pseudo-GT export disabled |
 | `PORT` | No | Defaults to 8000 |
 
-### 7.2 Run — development (recommended)
+The launchers use whatever `python` (and `npm`, for dev mode) is on your PATH, so activate your environment first (venv or conda). Set `PYTHON=/path/to/python` to override. Install the backend deps once:
+
+```bash
+pip install -r gui/backend/requirements.txt
+```
+
+### 7.2 Run — production (single port, recommended)
+
+```bash
+./gui/run_prod.sh            # add --build to rebuild the UI first (needs npm)
+```
+
+Serves the API and the pre-built UI (committed in `gui/frontend/dist`) from **`http://localhost:8000`**. Node is not needed. Stop with `Ctrl-C`.
+
+### 7.3 Run — development (for editing the UI; needs Node.js)
 
 ```bash
 ./gui/run_dev.sh
@@ -390,34 +406,38 @@ PORT=8000
 - Stop with `Ctrl-C`
 - API docs (Swagger) at `http://localhost:8000/docs`
 
-### 7.3 Run — production (single port)
-
-```bash
-./gui/run_prod.sh
-```
-
-Builds React then serves everything from `http://localhost:8000`.
-
 ### 7.4 Using the viewer
 
-1. **Select a subject** in the left sidebar — shows Dice (green ≥ 0.8 / amber / red), scanner badge, stiffness indicator
+1. **Select a subject** in the left sidebar — shows Dice (green ≥ 0.8 / amber / red), scanner badge, stiffness indicator, and "✓ pseudo-GT: sample k" once exported. The header counts how many subjects are exported.
 2. **Scrub slices** with the slider or `←` `→` arrow keys; switch orientation (Axial / Sagittal / Coronal)
 3. **Toggle GT Contour** to overlay the ground-truth boundary on every panel
 4. **Review the candidate grid**: Input | GT | Sample 1 … Sample K
 5. **Inspect metrics**: stat cards (Mean Dice, Entropy, GED) + per-sample Dice bar chart
 6. **Select a candidate**: click a sample column *or* click its bar in the chart (amber highlight appears)
-7. **Export**: click **"Export as Pseudo-GT"** — writes the chosen mask to `<workspace_root>/<split>/<id>/pseudo_mask.mat`
+7. **Export**: click **"Export as Pseudo-GT"** — writes the chosen sample (thresholded at 0.5) to `<workspace_root>/<split>/<id>/pseudo_mask.mat`, with a `pseudo_mask.json` recording which sample and when. Exporting another sample replaces it; **Undo** deletes it.
 8. **Stiffness**: when `NLI_output.mat` is present, a stiffness panel (hot colormap) appears to the right, synchronized to the same slice index
 
 ### 7.5 Pseudo-GT in next training run
 
-After exporting, re-train with `label_mode: prefer_pseudo` so the dataset automatically uses pseudo masks where they exist and falls back to GT otherwise:
+After exporting, re-train with `prefer_pseudo` so the training set uses the exported mask where one exists and falls back to GT otherwise:
+
+```bash
+python scripts/train.py --config configs/train/<config>.yaml --label-mode prefer_pseudo
+```
+
+or set it in the data config:
 
 ```yaml
 data:
   manifest_path: experiments/<exp_name>/workspace_root/manifest.json
-  label_mode: prefer_pseudo
+  label_mode: prefer_pseudo      # gt (default) | pseudo | prefer_pseudo
 ```
+
+Notes:
+- Only the **train** split uses pseudo labels. Val and test always score against GT, so `val_dice` stays comparable between runs.
+- Only exports for subjects in the `train` split affect training. Exports for val/test subjects are saved but not used.
+- `train.py` prints how many train subjects have an exported pseudo-GT at startup.
+- Masks are looked up at `<workspace_root>/<split>/<id>/pseudo_mask.mat`; override the root with `data.pseudo_dir`.
 
 ---
 
@@ -468,7 +488,7 @@ data:
 
 NLI (Non-Linear Inversion) derives tissue stiffness from MRE wave images. The pipeline treats NLI output as:
 
-1. **Pseudo-label source** — `NLI_output.mat` can be used directly as a label via `label_mode: pseudo` or `prefer_pseudo`.
+1. **Pseudo-label source** — not wired up yet. `label_mode: pseudo` / `prefer_pseudo` read `pseudo_mask.mat` (written by the GUI export, section 7.5), not `NLI_output.mat`.
 2. **Stiffness overlay** — displayed in the GUI alongside segmentation predictions once `NLI_output.mat` exists in the workspace.
 
 **Current status:** The GUI gracefully shows a "Not yet available" placeholder when stiffness is absent. No code change is needed — once `NLI_output.mat` is placed in the workspace and the manifest `files.NLI_output.dst` field points to it, the stiffness panel activates automatically.
@@ -487,7 +507,7 @@ NLI (Non-Linear Inversion) derives tissue stiffness from MRE wave images. The pi
 | Stiffness always "Not yet available" | Run NLI to produce `NLI_output.mat`; verify `files.NLI_output` is in `manifest.json` |
 | CUDA out of memory during training | Reduce `batch_size`, `feature_channels`, or `target_size` in config |
 | `fast_val: true` but val Dice is suspiciously stable | Expected — fast_val uses 1 batch. Set `fast_val: false` for reliable val metrics (slower) |
-| `npm: command not found` | `conda install -n torch3090 nodejs=20.17.0 -y` |
+| `npm: command not found` | Only needed for `run_dev.sh` / `run_prod.sh --build`; plain `run_prod.sh` serves the committed build |
 | Port 8000 already in use | Change `PORT=` in `gui/.env` or `kill $(lsof -ti:8000)` |
 | Workspace prep fails on missing file | Verify all `src` paths in `pairs.json` exist on disk |
 | SHA-256 mismatch during prep | Delete the conflicting file in `workspace_root` and re-run prep, or use `--overwrite` |
