@@ -251,7 +251,27 @@ python scripts/train.py \
   --manifest experiments/<exp_name>/workspace_root/manifest.json
 ```
 
-Optional overrides: `--data-config` (default `configs/preprocess.yaml`), `--device cpu`, `--epochs N`.
+Optional overrides: `--data-config` (default `configs/preprocess.yaml`), `--device cpu`, `--epochs N`,
+`--label-mode`, `--lr`, `--beta-warmup N`, and `--run-name NAME`, which writes
+`checkpoints/NAME_best.pt`, `NAME_last.pt` and `NAME_history.json` instead of the paths in the config.
+
+#### Fine-tuning an existing checkpoint
+
+Start from trained weights instead of random ones, e.g. to adapt the original model to new data:
+
+```bash
+python scripts/train.py \
+  --config   configs/probabilistic_train.yaml \
+  --manifest experiments/<exp_name>/workspace_root/manifest.json \
+  --init-checkpoint path/to/original.pt \
+  --run-name finetune1 --epochs 30
+```
+
+- The `--config` model settings must match the checkpoint (probabilistic vs deterministic, same `feature_channels`).
+- Only the weights are loaded; the optimizer starts fresh with `lr=1e-4` unless you pass `--lr`.
+- KL warmup is skipped (`beta_warmup=0`) so the pretrained latent space is kept; override with `--beta-warmup`.
+- The starting weights are scored on val first (`[Epoch 000]`) and saved as the initial best, so `NAME_best.pt` is never worse than the model you started from.
+- Training refuses to run if it would overwrite the `--init-checkpoint` file.
 
 Or use the notebook `usage.ipynb` which has the same flow with cells you can run step-by-step.
 

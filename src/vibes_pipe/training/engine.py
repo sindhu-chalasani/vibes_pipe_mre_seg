@@ -59,7 +59,9 @@ class TrainEngine:
             path,
         )
 
-    def fit(self, train_loader, val_loader) -> Dict[str, list]:
+    def fit(self, train_loader, val_loader, validate_first: bool = False) -> Dict[str, list]:
+        """validate_first: score the starting weights (epoch 0) and save them as the initial
+        best checkpoint, so when fine-tuning, save_path is never worse than where we started."""
         self.model.to(self.device)
         self._prepare_save_dirs()
 
@@ -74,6 +76,11 @@ class TrainEngine:
         }
 
         best_val_dice = -1.0
+        if validate_first:
+            _, best_val_dice = self.validate(val_loader)
+            print(f"[Epoch 000] starting weights: Val Dice:{best_val_dice:.4f}")
+            history["start/val_dice"] = best_val_dice
+            self._save_checkpoint(path=self.save_path, epoch=0, val_dice=best_val_dice)
 
         for epoch in range(1, self.num_epochs + 1):
             self.model.train()

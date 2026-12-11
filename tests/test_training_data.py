@@ -109,3 +109,39 @@ def test_engine_validates_all_batches_by_default():
     assert engine.fast_val is False
     det = yaml.safe_load((REPO / "configs/deterministic_train.yaml").read_text())["trainer"]
     assert det["save_path"] != det["final_save_path"]
+
+
+def test_train_script_fine_tunes_from_checkpoint(tmp_path):
+    import subprocess
+    import sys
+    import torch
+
+    manifest = _workspace(tmp_path / "ws")
+    cfg = yaml.safe_load((REPO / "configs/probabilistic_train.yaml").read_text())
+    cfg["model"]["kwargs"].update(feature_channels=[8, 8], num_res_units=1)
+    (tmp_path / "train.yaml").write_text(yaml.safe_dump(cfg))
+    data = yaml.safe_load((REPO / "configs/preprocess.yaml").read_text())
+    data["preprocess"] = PRE
+    data["dataloader"]["num_workers"] = 0
+    (tmp_path / "data.yaml").write_text(yaml.safe_dump(data))
+
+    def train(*extra):
+        return subprocess.run(
+            [sys.executable, str(REPO / "scripts/train.py"), "--config", str(tmp_path / "train.yaml"),
+             "--data-config", str(tmp_path / "data.yaml"), "--manifest", str(manifest),
+             "--device", "cpu", "--epochs", "1", *extra],
+            cwd=tmp_path, capture_output=True, text=True)
+
+    r = train("--run-name", "base")
+    assert r.returncode == 0, r.stderr[-2000:]
+    base = tmp_path / "checkpoints" / "base_last.pt"
+
+    r = train("--run-name", "ft", "--init-checkpoint", str(base))
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert "fine-tuning from" in r.stdout and "lr=0.0001" in r.stdout and "beta_warmup=0" in r.stdout
+    assert "[Epoch 000] starting weights" in r.stdout
+    assert torch.load(tmp_path / "checkpoints" / "ft_best.pt", weights_only=True)["epoch"] in (0, 1)
+
+    # refuses to overwrite the checkpoint it starts from
+    r = train("--run-name", "base", "--init-checkpoint", str(base))
+    assert r.returncode != 0 and "would be overwritten" in r.stderr

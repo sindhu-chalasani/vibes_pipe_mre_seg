@@ -94,6 +94,7 @@ Each subsystem has a `builders.py` that reads YAML config dict and returns insta
 
 ## Checkpoints
 Saved as `{epoch, model_state_dict, optimizer_state_dict, val_dice}` at `save_path` (best) and `final_save_path` (last epoch).
+Fine-tune with `scripts/train.py --init-checkpoint <pt> --run-name <name>`: loads weights only, fresh optimizer (lr 1e-4), `beta_warmup=0`, epoch-0 val baseline saved as best; refuses to overwrite the init checkpoint.
 
 ## Key conventions
 - All `.mat` files loaded via `src/vibes_pipe/data/io_mat.py` (`load_mat_dict` + `find_primary_array`).

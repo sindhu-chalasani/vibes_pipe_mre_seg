@@ -2,12 +2,19 @@
 Train ProbUNet3D from a training YAML + the data/preprocess YAML.
 
     python scripts/train.py --config configs/probabilistic_train.yaml \
-        --manifest experiments/<exp_name>/workspace_root/manifest.json
+        --manifest experiments/<exp_name>/workspace_root/manifest.json --run-name lab_run1
+
+Fine-tune an existing checkpoint instead of starting from random weights:
+
+    python scripts/train.py --config configs/probabilistic_train.yaml \
+        --manifest experiments/<exp_name>/workspace_root/manifest.json \
+        --init-checkpoint path/to/original.pt --run-name lab_finetune1 --epochs 30
 """
 
 from __future__ import annotations
 import argparse
 import sys
+import torch
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -31,6 +38,13 @@ def main() -> int:
     ap.add_argument("--label-mode", choices=["gt", "pseudo", "prefer_pseudo"],
                     help="Training labels: gt, pseudo (exported masks only), or prefer_pseudo "
                          "(exported mask where one exists, else GT). Val/test always use GT.")
+    ap.add_argument("--run-name", help="Write checkpoints/<name>_best.pt, <name>_last.pt and "
+                                       "<name>_history.json instead of the paths in the config.")
+    ap.add_argument("--init-checkpoint", help="Start from these model weights (fine-tuning). "
+                                              "Optimizer state is not restored.")
+    ap.add_argument("--lr", type=float, help="Learning rate. Default when fine-tuning: 1e-4.")
+    ap.add_argument("--beta-warmup", type=int, help="KL warmup epochs. Default when fine-tuning: 0 "
+                                                   "(the pretrained latent space is kept from epoch 1).")
     args = ap.parse_args()
 
     cfg = yaml.safe_load(Path(args.config).read_text())
@@ -47,6 +61,34 @@ def main() -> int:
     if args.label_mode:
         cfg["data"]["label_mode"] = args.label_mode
 
+    trainer = cfg["trainer"]
+    if args.run_name:
+        trainer["save_path"] = f"checkpoints/{args.run_name}_best.pt"
+        trainer["final_save_path"] = f"checkpoints/{args.run_name}_last.pt"
+        trainer["history_save_path"] = f"checkpoints/{args.run_name}_history.json"
+
+    init_ckpt = args.init_checkpoint or trainer.get("init_checkpoint")
+    optim_kwargs = cfg.setdefault("optimizer", {}).setdefault("kwargs", {}) or {}
+    cfg["optimizer"]["kwargs"] = optim_kwargs
+    loss_kwargs = cfg.get("loss", {}).get("kwargs", {})
+    if args.lr is not None:
+        optim_kwargs["lr"] = args.lr
+    elif init_ckpt:
+        optim_kwargs["lr"] = 1e-4
+    if args.beta_warmup is not None:
+        loss_kwargs["beta_warmup"] = args.beta_warmup
+    elif init_ckpt and "beta_warmup" in loss_kwargs:
+        loss_kwargs["beta_warmup"] = 0
+
+    if init_ckpt:
+        init_path = Path(init_ckpt).expanduser().resolve()
+        if not init_path.exists():
+            ap.error(f"--init-checkpoint not found: {init_path}")
+        for key in ("save_path", "final_save_path"):
+            if Path(trainer.get(key, "")).expanduser().resolve() == init_path:
+                ap.error(f"trainer.{key} is the checkpoint you are fine-tuning from ({init_path}); "
+                         f"it would be overwritten. Pass --run-name to write elsewhere.")
+
     data = build_data(cfg)
     print(f"train/val/test subjects: {len(data['train_ds'])}/{len(data['val_ds'])}/{len(data['test_ds'])}")
     train_ds = data["train_ds"]
@@ -56,7 +98,19 @@ def main() -> int:
         print("  note: no pseudo_mask.mat found under the workspace train/ folders; training on GT only")
 
     engine = build_engine(cfg)
-    engine.fit(data["train_loader"], data["val_loader"])
+    if init_ckpt:
+        ckpt = torch.load(init_path, map_location="cpu", weights_only=True)
+        state = ckpt.get("model_state_dict", ckpt) if isinstance(ckpt, dict) else ckpt
+        try:
+            engine.model.load_state_dict(state, strict=True)
+        except RuntimeError as e:
+            raise SystemExit(f"Checkpoint does not match the model in {args.config} "
+                             f"(probabilistic vs deterministic, or different feature_channels?):\n{e}")
+        epoch = ckpt.get("epoch", "?") if isinstance(ckpt, dict) else "?"
+        print(f"fine-tuning from {init_path} (epoch {epoch}); lr={optim_kwargs.get('lr', 'default')}, "
+              f"beta_warmup={loss_kwargs.get('beta_warmup', 'n/a')}")
+    print(f"checkpoints: best -> {trainer['save_path']}, last -> {trainer['final_save_path']}")
+    engine.fit(data["train_loader"], data["val_loader"], validate_first=bool(init_ckpt))
     return 0
 
 
