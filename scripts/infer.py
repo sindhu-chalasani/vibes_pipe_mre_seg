@@ -54,6 +54,7 @@ def main() -> int:
         threshold=inf.get("threshold", 0.5),
         window_size=tuple(window) if window else None,
         postprocess=inf.get("postprocess"),
+        seed=inf.get("seed", 0),
     )
     print(json.dumps(summary["metrics"], indent=2))
     print(f"Outputs written to {engine.save_dir}")

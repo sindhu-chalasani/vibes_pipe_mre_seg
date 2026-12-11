@@ -18,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+import zlib
+
 import numpy as np
 import scipy.io as sio
 import torch
@@ -28,6 +30,9 @@ from src.vibes_pipe.data.dataset import ManifestDataset
 from src.vibes_pipe.data.io_mat import load_mat_dict, find_primary_array
 from src.vibes_pipe.infer.monte_carlo_sampling import monte_carlo_sampling
 from src.vibes_pipe.infer.postprocess import is_enabled, postprocess_from_cfg
+from src.vibes_pipe.metric.eval_metrics import hd95, surface_dice
+
+SURFACE_TOLERANCE_MM = 2.0   # surface Dice counts boundary voxels within 2 mm as agreeing
 
 
 def _dice(pred: np.ndarray, gt: np.ndarray, eps: float = 1e-6) -> float:
@@ -72,6 +77,15 @@ class InferenceEngine:
         shape = geo.get("orig_t2stack_shape")
         return [int(s) for s in shape] if shape and len(shape) == 3 else None
 
+    def _spacing(self, subject_id: str, shape: Sequence[int]) -> Optional[List[float]]:
+        """Original voxel spacing (mm) from the manifest, if it matches the volume's rank."""
+        pair = self._pairs.get(subject_id, {})
+        geo = (pair.get("meta") or {}).get("geometry_preprocess") or {}
+        sp = geo.get("orig_t2stack_spacing")
+        if sp and len(sp) == len(shape) and all(float(x) > 0 for x in sp):
+            return [float(x) for x in sp]
+        return None
+
     def _load_gt(self, subject_id: str) -> Optional[np.ndarray]:
         gt_entry = self._pairs.get(subject_id, {}).get("files", {}).get("GT(human)")
         if not gt_entry:
@@ -89,6 +103,7 @@ class InferenceEngine:
         threshold: float = 0.5,
         window_size: Optional[Sequence[int]] = None,
         postprocess: Optional[Dict[str, Any]] = None,
+        seed: Optional[int] = 0,
     ) -> Dict[str, Any]:
         """postprocess: optional clean-up of pred_mask (see infer/postprocess.py). prob_map
         and mc_samples are always saved raw; meta.json keeps both dice and dice_raw."""
@@ -105,6 +120,9 @@ class InferenceEngine:
             sid = item["id"]
             x = item["image"].unsqueeze(0).to(self.device)
 
+            if seed is not None:
+                # per-subject seed: same checkpoint -> same samples, whatever the subject order
+                torch.manual_seed(seed + zlib.crc32(str(sid).encode()))
             mc = monte_carlo_sampling(self.model, x, n_samples=n_mc_samples, window_size=window_size)
 
             # back to the original t2stack grid
@@ -116,6 +134,8 @@ class InferenceEngine:
             pred_mask = postprocess_from_cfg(raw_mask, postprocess) if postprocess else raw_mask
 
             dice, dice_raw, sample_dice = None, None, None
+            hd, sdice = None, None
+            spacing = self._spacing(sid, pred_mask.shape)
             if calculate_metrics:
                 gt = self._load_gt(sid)
                 if gt is not None:
@@ -123,6 +143,10 @@ class InferenceEngine:
                         gt = _resize(gt[None, None], pred_mask.shape, mode="nearest")[0, 0]
                     dice = _dice(pred_mask, gt)
                     dice_raw = _dice(raw_mask, gt)
+                    # boundary metrics: mm if spacing is known, voxels otherwise
+                    hd = hd95(pred_mask, gt > 0.5, spacing)
+                    tol = SURFACE_TOLERANCE_MM if spacing else 1.0
+                    sdice = surface_dice(pred_mask, gt > 0.5, spacing, tolerance=tol)
                     sample_dice = [_dice(s[0] > threshold, gt) for s in samples]
 
             unc = mc["uncertainty"]
@@ -132,6 +156,9 @@ class InferenceEngine:
                 "scanner_type": item.get("scanner_type"),
                 "dice": dice,
                 "dice_raw": dice_raw,              # before post-processing (= dice if none)
+                "hd95": hd,                        # mm (voxels if spacing_mm is null); lower is better
+                "surface_dice": sdice,             # boundary agreement within 2 mm (1 voxel w/o spacing)
+                "spacing_mm": spacing,
                 "postprocess": postprocess,
                 "sample_dice": sample_dice,
                 "n_mc_samples": int(samples.shape[0]),
@@ -187,8 +214,8 @@ class InferenceEngine:
             "threshold": threshold,
             "checkpoint": self.checkpoint_meta,
             "timestamp": datetime.now().isoformat(timespec="seconds"),
-            "metrics": {k: stats(k) for k in ("dice", "dice_raw", "ged", "mean_entropy", "mean_std", "sample_diversity")},
+            "metrics": {k: stats(k) for k in ("dice", "dice_raw", "hd95", "surface_dice", "ged", "mean_entropy", "mean_std", "sample_diversity")},
             "subjects": [
-                {k: m[k] for k in ("id", "scanner_type", "dice", "dice_raw", "ged", "mean_entropy")} for m in per_subject
+                {k: m[k] for k in ("id", "scanner_type", "dice", "dice_raw", "hd95", "surface_dice", "ged", "mean_entropy")} for m in per_subject
             ],
         }

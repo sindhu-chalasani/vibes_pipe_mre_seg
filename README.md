@@ -367,11 +367,18 @@ output/my_run_results/
     pred_mask.npy      ← thresholded binary mask [H, W, D] uint8
     pred_mask.mat      ← same, in .mat format
     mc_samples.npy     ← all K probability maps [K, C, H, W, D] float32
-    meta.json          ← {id, scanner_type, dice, sample_dice, n_mc_samples, mean_entropy, ged, mean_std, latent, …}
+    meta.json          ← {id, scanner_type, dice, hd95, surface_dice, sample_dice, n_mc_samples, mean_entropy, ged, …}
   summary.json         ← aggregate metrics across all subjects
 ```
 
 These files are read directly by the GUI.
+
+Metrics in `meta.json` / `summary.json`:
+- `dice`: volume overlap with `GT(human)`.
+- `hd95`: 95th-percentile boundary distance in mm, using the manifest's `orig_t2stack_spacing`; in voxels if `spacing_mm` is null. Lower is better.
+- `surface_dice`: fraction of both boundaries within 2 mm of each other. These boundary metrics keep moving after Dice saturates around 0.9.
+
+MC sampling is seeded (`inference.seed`, default 0) per subject, so the same checkpoint always gives the same outputs and two runs can be compared fairly. Set `seed: null` for fresh random samples.
 
 ### 6.4 Post-processing the predicted mask (optional)
 
@@ -397,6 +404,37 @@ inference:
 ```
 
 With post-processing on, `pred_mask` is cleaned, and `meta.json`/`summary.json` report both `dice` and `dice_raw`. `prob_map` and `mc_samples` stay raw.
+
+### 6.5 Comparing two runs
+
+```bash
+python scripts/compare_runs.py output/<run_A> output/<run_B> \
+  --manifest experiments/<exp_name>/workspace_root/manifest.json [--csv compare.csv]
+```
+
+Scores both runs' `pred_mask.npy` against `GT(human)`, so it also works on outputs made before HD95 was added. It prints:
+- mean Dice, HD95 and surface Dice for each run;
+- how many subjects got better or worse;
+- a paired Wilcoxon p-value;
+- a per-scanner breakdown, the biggest changes, and the weakest subjects to review in the GUI.
+
+### 6.6 Lab session runbook
+
+`scripts/lab_runbook.py` runs the whole evaluate → fine-tune → compare session in one command. It stops at the first failure and logs each step to `output/runbook_<name>/`:
+
+```bash
+python scripts/lab_runbook.py \
+  --manifest experiments/<exp_name>/workspace_root/manifest.json \
+  --checkpoint path/to/original.pt --baseline output/<existing run> --name lab_ft1 --epochs 30
+```
+
+1. **MC sample diversity:** checks whether picking the best of the K samples can help.
+2. **Post-processing evaluation:** runs on the existing baseline outputs.
+3. **Fine-tune** from `--checkpoint`.
+4. **Inference** with the original and the fine-tuned model, same seed and same code.
+5. **Comparison** of the two.
+
+`--only 1,2` runs just the quick, GPU-free checks; `--start 4` resumes after a finished fine-tune.
 
 ---
 

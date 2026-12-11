@@ -1,7 +1,49 @@
 import torch
 import numpy as np
-from scipy.ndimage import distance_transform_edt
-from typing import Dict, Any, Optional
+from scipy.ndimage import binary_erosion, distance_transform_edt, generate_binary_structure
+from typing import Dict, Any, Optional, Sequence
+
+
+# ---------------------------------------------------------------------------
+# Boundary metrics on numpy masks (used by inference and the comparison script).
+# spacing = voxel size per axis in mm; distances are in mm (voxels if spacing is None).
+# ---------------------------------------------------------------------------
+
+def _surface(mask: np.ndarray) -> np.ndarray:
+    """Boundary voxels: in the mask, with at least one face-neighbour outside it."""
+    struct = generate_binary_structure(mask.ndim, 1)
+    return mask & ~binary_erosion(mask, structure=struct, border_value=0)
+
+
+def _surface_distances(pred: np.ndarray, gt: np.ndarray, spacing: Optional[Sequence[float]]):
+    """(distances pred-surface -> gt-surface, gt-surface -> pred-surface), or None if either is empty."""
+    pred, gt = np.asarray(pred) > 0, np.asarray(gt) > 0
+    sp, sg = _surface(pred), _surface(gt)
+    if not sp.any() or not sg.any():
+        return None
+    sampling = None if spacing is None else tuple(float(x) for x in spacing)
+    d_to_gt = distance_transform_edt(~sg, sampling=sampling)
+    d_to_pred = distance_transform_edt(~sp, sampling=sampling)
+    return d_to_gt[sp], d_to_pred[sg]
+
+
+def hd95(pred: np.ndarray, gt: np.ndarray, spacing: Optional[Sequence[float]] = None) -> Optional[float]:
+    """95th-percentile symmetric Hausdorff distance. None if either mask is empty."""
+    d = _surface_distances(pred, gt, spacing)
+    if d is None:
+        return None
+    return float(max(np.percentile(d[0], 95), np.percentile(d[1], 95)))
+
+
+def surface_dice(pred: np.ndarray, gt: np.ndarray, spacing: Optional[Sequence[float]] = None,
+                 tolerance: float = 1.0) -> Optional[float]:
+    """Normalised surface Dice: fraction of both surfaces within `tolerance` (mm, or voxels
+    without spacing) of the other surface. 1.0 = boundaries agree everywhere."""
+    d = _surface_distances(pred, gt, spacing)
+    if d is None:
+        return None
+    a, b = d
+    return float(((a <= tolerance).sum() + (b <= tolerance).sum()) / (a.size + b.size))
 
 
 class DiceScore:
@@ -66,98 +108,27 @@ class IoU:
 
 
 class HausdorffDistance:
-    """Compute Hausdorff Distance (95th percentile) between segmentations."""
-    
+    """HD95 between binary tensors; thin wrapper around hd95()."""
+
     def __init__(self, percentile: float = 95.0):
+        if percentile != 95.0:
+            raise ValueError("only the 95th percentile is supported")
         self.percentile = percentile
-    
-    def __call__(
-        self,
-        pred: torch.Tensor,
-        target: torch.Tensor,
-        spacing: Optional[tuple] = None
-    ) -> float:
-        """
-        Args:
-            pred: [H, W] or [D, H, W] binary prediction
-            target: [H, W] or [D, H, W] binary ground truth
-            spacing: voxel spacing (e.g., (1.5, 1.5, 1.5))
-        Returns:
-            hausdorff distance (95th percentile)
-        """
-        pred_np = pred.cpu().numpy().astype(bool)
-        target_np = target.cpu().numpy().astype(bool)
-        
-        if spacing is None:
-            spacing = np.ones(pred_np.ndim)
-        
-        # Compute distance transforms
-        pred_dt = distance_transform_edt(~pred_np, sampling=spacing)
-        target_dt = distance_transform_edt(~target_np, sampling=spacing)
-        
-        # Distances from pred surface to target
-        pred_surface = pred_np & ~distance_transform_edt(pred_np, sampling=spacing).astype(bool)
-        target_surface = target_np & ~distance_transform_edt(target_np, sampling=spacing).astype(bool)
-        
-        if not pred_surface.any() or not target_surface.any():
-            return float('inf')
-        
-        # Directed Hausdorff distances
-        dist_pred_to_target = pred_dt[target_surface]
-        dist_target_to_pred = target_dt[pred_surface]
-        
-        # 95th percentile
-        hd95 = max(
-            np.percentile(dist_pred_to_target, self.percentile),
-            np.percentile(dist_target_to_pred, self.percentile)
-        )
-        
-        return float(hd95)
+
+    def __call__(self, pred: torch.Tensor, target: torch.Tensor, spacing: Optional[tuple] = None) -> float:
+        v = hd95(pred.cpu().numpy(), target.cpu().numpy(), spacing)
+        return float("inf") if v is None else v
 
 
 class SurfaceDice:
-    """Normalized Surface Dice (boundary-focused metric)."""
-    
+    """Normalized surface Dice between binary tensors; thin wrapper around surface_dice()."""
+
     def __init__(self, tolerance: float = 1.0):
-        """
-        Args:
-            tolerance: surface distance tolerance in voxels
-        """
         self.tolerance = tolerance
-    
-    def __call__(
-        self,
-        pred: torch.Tensor,
-        target: torch.Tensor,
-        spacing: Optional[tuple] = None
-    ) -> float:
-        """Compute normalized surface Dice."""
-        pred_np = pred.cpu().numpy().astype(bool)
-        target_np = target.cpu().numpy().astype(bool)
-        
-        if spacing is None:
-            spacing = np.ones(pred_np.ndim)
-        
-        # Compute surfaces
-        pred_dt = distance_transform_edt(pred_np, sampling=spacing)
-        target_dt = distance_transform_edt(target_np, sampling=spacing)
-        
-        pred_surface = pred_np & (pred_dt <= 1)
-        target_surface = target_np & (target_dt <= 1)
-        
-        if not pred_surface.any() or not target_surface.any():
-            return 0.0
-        
-        # Distance from each surface to the other
-        pred_dt_to_target = distance_transform_edt(~target_np, sampling=spacing)
-        target_dt_to_pred = distance_transform_edt(~pred_np, sampling=spacing)
-        
-        # Count surface points within tolerance
-        pred_close = (pred_dt_to_target[pred_surface] <= self.tolerance).sum()
-        target_close = (target_dt_to_pred[target_surface] <= self.tolerance).sum()
-        
-        nsd = (pred_close + target_close) / (pred_surface.sum() + target_surface.sum())
-        return float(nsd)
+
+    def __call__(self, pred: torch.Tensor, target: torch.Tensor, spacing: Optional[tuple] = None) -> float:
+        v = surface_dice(pred.cpu().numpy(), target.cpu().numpy(), spacing, self.tolerance)
+        return 0.0 if v is None else v
 
 
 class SegmentationMetrics:

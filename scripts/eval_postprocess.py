@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 import sys
 from pathlib import Path
 
@@ -24,8 +23,8 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO / "src")]
 
-from src.vibes_pipe.data.io_mat import find_primary_array, load_mat_dict  # noqa: E402
-from src.vibes_pipe.infer.engine import _dice, _resize  # noqa: E402
+from src.vibes_pipe.infer.engine import _dice  # noqa: E402
+from src.vibes_pipe.infer.evaluate import load_gt, load_manifest  # noqa: E402
 from src.vibes_pipe.infer.postprocess import postprocess_mask  # noqa: E402
 
 VARIANTS = {
@@ -55,25 +54,20 @@ def main() -> int:
     args = ap.parse_args()
 
     out = Path(args.output_dir)
-    manifest = json.loads(Path(args.manifest).read_text())
-    ws = Path(manifest.get("workspace_root") or Path(args.manifest).parent)
-    if not ws.is_absolute():
-        ws = Path(args.manifest).resolve().parent
+    pairs, ws = load_manifest(args.manifest)
     thresholds = [float(t) for t in args.thresholds.split(",")]
 
     rows = []  # (id, threshold, variant, dice)
-    for pair in sorted(manifest.get("pairs", []), key=lambda p: str(p["id"])):
+    for pair in sorted(pairs, key=lambda p: str(p["id"])):
         sid = str(pair["id"])
         prob_path = out / sid / "prob_map.npy"
-        gt_entry = pair.get("files", {}).get("GT(human)")
-        if not prob_path.exists() or not gt_entry:
+        if not prob_path.exists():
             continue
         prob = np.load(prob_path)
         prob = prob[0] if prob.ndim == 4 else prob
-        gt_path = ws / gt_entry["dst"]
-        gt = find_primary_array(load_mat_dict(gt_path), mat_path=gt_path).astype(np.float32)
-        if gt.shape != prob.shape:
-            gt = _resize(gt[None, None], prob.shape, mode="nearest")[0, 0]
+        gt = load_gt(pair, ws, prob.shape)
+        if gt is None:
+            continue
         for t in thresholds:
             raw = prob > t
             for name, kw in VARIANTS.items():

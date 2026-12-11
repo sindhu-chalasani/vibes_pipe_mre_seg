@@ -89,6 +89,13 @@ def main() -> int:
                 ap.error(f"trainer.{key} is the checkpoint you are fine-tuning from ({init_path}); "
                          f"it would be overwritten. Pass --run-name to write elsewhere.")
 
+    seed = cfg.get("seed")
+    if seed is not None:
+        import random
+        import numpy as np
+        random.seed(seed); np.random.seed(seed); torch.manual_seed(seed)
+        print(f"seed: {seed}")
+
     data = build_data(cfg)
     print(f"train/val/test subjects: {len(data['train_ds'])}/{len(data['val_ds'])}/{len(data['test_ds'])}")
     train_ds = data["train_ds"]

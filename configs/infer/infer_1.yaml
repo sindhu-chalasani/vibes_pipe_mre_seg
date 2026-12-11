@@ -14,6 +14,7 @@ inference:
   n_mc_samples: 6                  # deterministic models always produce 1 sample
   window_size: null                # null = full volume; e.g. [96, 96, 48] for sliding window
   threshold: 0.5
+  seed: 0                          # fixes the MC samples so reruns/comparisons are reproducible; null = random
   postprocess:                     # clean-up of pred_mask; measure first with scripts/eval_postprocess.py
     keep_largest: false            # keep only the largest connected blob
     min_size: 0                    # or: drop blobs smaller than this (voxels); ignored if keep_largest

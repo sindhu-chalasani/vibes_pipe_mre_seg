@@ -37,7 +37,8 @@ All phases (0–6) complete. Full setup, pipeline, and GUI usage documented in `
 | Augmentation | `src/vibes_pipe/augmentation/augment_pipeline.py` — `MREAugmentation` |
 | Inference / MC | `src/vibes_pipe/infer/monte_carlo_sampling.py` — `monte_carlo_sampling()` |
 | Post-processing | `src/vibes_pipe/infer/postprocess.py` (largest component / hole filling, `inference.postprocess`); measure with `scripts/eval_postprocess.py` |
-| Metrics | `src/vibes_pipe/metric/eval_metrics.py` — Dice, IoU, HD95, SurfaceDice |
+| Metrics | `src/vibes_pipe/metric/eval_metrics.py` — Dice, IoU, `hd95()`, `surface_dice()` (numpy, mm via spacing); inference writes them to meta/summary |
+| Evaluating outputs | `src/vibes_pipe/infer/evaluate.py` (GT loading/scoring of saved runs); `scripts/compare_runs.py`, `scripts/lab_runbook.py` |
 | CLI | `src/vibes_pipe/cli/pipeline_cli.py` |
 | Entry scripts | `scripts/train.py`, `scripts/infer.py` (set up the import path themselves) |
 | Config loader | `src/vibes_pipe/utils/config.py` |
@@ -101,4 +102,5 @@ Fine-tune with `scripts/train.py --init-checkpoint <pt> --run-name <name>`: load
 - All `.mat` files loaded via `src/vibes_pipe/data/io_mat.py` (`load_mat_dict` + `find_primary_array`).
 - Images returned as `[B, C, D, H, W]` float32 tensors with channel dim added by dataset.
 - `scanner_type` normalized to uppercase (GE / SIEMENS) in dataset `_index_manifest`.
+- Inference MC sampling is seeded per subject (`inference.seed`, default 0); training seeds from top-level `seed`.
 - Tests live in `tests/`.

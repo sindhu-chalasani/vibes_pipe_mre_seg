@@ -4,3 +4,8 @@
 __pychche__/
 experiments/
 .preproc_cache/
+
+# run outputs (already-tracked files stay tracked)
+output/
+checkpoints/*.pt
+checkpoints/*.json
