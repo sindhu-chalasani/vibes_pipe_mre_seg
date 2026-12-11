@@ -63,7 +63,9 @@ model:   {class_name, kwargs}    # ProbUNet3D kwargs
 loss:    {class_name, kwargs}    # ProbUNetLoss → recon_loss → FocalDiceComboLoss
 optimizer: {class_name, kwargs}
 trainer: {num_epochs, grad_clip, fast_val, save_path, final_save_path, history_save_path}
-data:    {manifest, workspace_root, split, batch_size, ...}
+data:    {manifest_path, label_mode, cache, cache_dir}   # preprocessed volumes cached in <ws>/.preproc_cache
+augmentation: {enabled, apply_prob, spatial_transforms, noise_augment}   # train split only
+dataloader:   {batch_size, num_workers (auto), pin_memory}
 ```
 Deterministic mode: set `model.kwargs.inject_latent: false`.
 

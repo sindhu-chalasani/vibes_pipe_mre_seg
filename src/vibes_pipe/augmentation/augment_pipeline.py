@@ -62,18 +62,22 @@ class MREAugmentation:
                     is_label=False
                 )
 
-        # 3. Load new noise, spatially transform it too, then add it
+        # 3. Add scanner noise: the subject's own noise field from the manifest (already
+        #    transformed in step 2), else a profile from noise_dir matched by subject id.
+        #    No noise available -> image is left as is.
         if self.noise_augmenter is not None:
-            new_noise_to_add = self.noise_augmenter.load_field(subject_id, is_2d)
-
-            if new_noise_to_add is not None:
-                if self.spatial_augmenter is not None and spatial_params is not None:
+            if noise_field is not None:
+                new_noise_to_add = noise_field
+            else:
+                new_noise_to_add = self.noise_augmenter.load_field(subject_id=subject_id, is_2d=is_2d)
+                if new_noise_to_add is not None and spatial_params is not None:
                     new_noise_to_add = self.spatial_augmenter.apply_to(
                         new_noise_to_add,
                         spatial_params,
                         is_label=False
                     )
 
+            if new_noise_to_add is not None:
                 image = self.noise_augmenter.add(image, new_noise_to_add)
 
         return image, label, noise_field

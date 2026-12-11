@@ -1,4 +1,6 @@
 from __future__ import annotations
+import json
+import os
 from typing import Any, Dict
 from pathlib import Path
 
@@ -26,8 +28,19 @@ def build_data(cfg: Dict[str, Any]):
     label_mode = data_cfg.get("label_mode") or dataset_cfg.get("label_mode") or "gt"
     pseudo_dir = data_cfg.get("pseudo_dir") or dataset_cfg.get("pseudo_dir")
 
+    # Preprocessed volumes are cached on disk (default <workspace_root>/.preproc_cache) so
+    # CLAHE/resampling run once per subject instead of every epoch. cache: false disables.
+    cache_dir = None
+    if data_cfg.get("cache", True):
+        cache_dir = data_cfg.get("cache_dir")
+        if not cache_dir:
+            ws = data_cfg.get("workspace_root") or json.loads(Path(manifest_path).read_text())["workspace_root"]
+            cache_dir = Path(ws) / ".preproc_cache"
+
     preprocessor = Preprocessor(preprocess_cfg)
     train_augmenter = build_train_augmenter(augment_cfg) if augment_cfg else None
+    if train_augmenter is None:
+        print("augmentation: off")
 
     train_ds = ManifestDataset(
         manifest=Path(manifest_path),
@@ -36,6 +49,7 @@ def build_data(cfg: Dict[str, Any]):
         augmenter=train_augmenter,
         label_mode=label_mode,
         pseudo_dir=pseudo_dir,
+        cache_dir=cache_dir,
     )
 
     val_ds = ManifestDataset(
@@ -43,6 +57,7 @@ def build_data(cfg: Dict[str, Any]):
         split="val",
         preprocessor=preprocessor,
         augmenter=None,
+        cache_dir=cache_dir,
     )
 
     test_ds = ManifestDataset(
@@ -50,31 +65,26 @@ def build_data(cfg: Dict[str, Any]):
         split="test",
         preprocessor=preprocessor,
         augmenter=None,
+        cache_dir=cache_dir,
     )
 
-    train_loader = DataLoader(
-        train_ds,
+    # Worker processes load + augment volumes in parallel with GPU training.
+    # "auto" = up to 8, leaving a couple of cores free.
+    num_workers = loader_cfg.get("num_workers", "auto")
+    if num_workers == "auto":
+        num_workers = max(0, min(8, (os.cpu_count() or 1) - 2))
+    num_workers = int(num_workers)
+    loader_kw = dict(
         batch_size=loader_cfg.get("batch_size", 2),
-        shuffle=True,
-        num_workers=loader_cfg.get("num_workers", 0),
+        num_workers=num_workers,
         pin_memory=loader_cfg.get("pin_memory", True),
+        persistent_workers=num_workers > 0,
     )
+    print(f"data: num_workers={num_workers}, preprocessing cache={cache_dir or 'off'}")
 
-    val_loader = DataLoader(
-        val_ds,
-        batch_size=loader_cfg.get("batch_size", 2),
-        shuffle=False,
-        num_workers=loader_cfg.get("num_workers", 0),
-        pin_memory=loader_cfg.get("pin_memory", True),
-    )
-
-    test_loader = DataLoader(
-        test_ds,
-        batch_size=loader_cfg.get("batch_size", 2),
-        shuffle=False,
-        num_workers=loader_cfg.get("num_workers", 0),
-        pin_memory=loader_cfg.get("pin_memory", True),
-    )
+    train_loader = DataLoader(train_ds, shuffle=True, **loader_kw)
+    val_loader = DataLoader(val_ds, shuffle=False, **loader_kw)
+    test_loader = DataLoader(test_ds, shuffle=False, **loader_kw)
 
     return {
         "train_ds": train_ds,

@@ -469,7 +469,7 @@ Notes:
 |---|---|---|
 | `num_epochs` | 100 | Total epochs |
 | `grad_clip` | 1.0 | Gradient clipping norm |
-| `fast_val` | true | Validate on 1 batch only (fast epoch cycle) |
+| `fast_val` | false | `true` scores only the first val batch each epoch: faster, but the best-checkpoint choice becomes noisy |
 | `log_every` | 1 | Print log every N epochs |
 
 ### Preprocessing (`preprocess`)
@@ -481,6 +481,17 @@ Notes:
 | `clahe.enabled` | true | Contrast-limited adaptive histogram equalization |
 | `clahe.clip_limit` | 2.0 | CLAHE clip limit |
 | `normalize.mask_positive_only` | true | Normalise using foreground voxels only |
+
+### Data, augmentation, loading (`data`, `augmentation`, `dataloader`)
+
+| Key | Default | Description |
+|---|---|---|
+| `data.cache` | true | Save preprocessed volumes to `<workspace_root>/.preproc_cache` (or `data.cache_dir`) so preprocessing runs once per subject, not every epoch. Entries are keyed on the preprocess settings and source-file timestamps, so changing either recomputes. Safe to delete the folder at any time |
+| `augmentation.enabled` | true | Master switch (train split only) |
+| `augmentation.apply_prob` | 0.8 | Chance each training sample is augmented |
+| `augmentation.spatial_transforms` | rotation ±10°, scale 0.95–1.05 | Same transform applied to image, label and noise field |
+| `augmentation.noise_augment` | enabled, strength 0.05–0.15 | Adds the subject's scanner noise field; does nothing for subjects without one |
+| `dataloader.num_workers` | auto | Parallel loading/augmentation processes; `auto` = min(8, CPUs − 2) |
 
 ---
 
@@ -506,7 +517,9 @@ NLI (Non-Linear Inversion) derives tissue stiffness from MRE wave images. The pi
 | Raw / GT slices show "Not available" | Set `MANIFEST_PATH` and `WORKSPACE_ROOT` in `gui/.env` |
 | Stiffness always "Not yet available" | Run NLI to produce `NLI_output.mat`; verify `files.NLI_output` is in `manifest.json` |
 | CUDA out of memory during training | Reduce `batch_size`, `feature_channels`, or `target_size` in config |
-| `fast_val: true` but val Dice is suspiciously stable | Expected — fast_val uses 1 batch. Set `fast_val: false` for reliable val metrics (slower) |
+| `fast_val: true` but val Dice is suspiciously stable | Expected — fast_val uses 1 batch. Leave it `false` (the default) for reliable val metrics |
+| Training slow / GPU mostly idle | Make sure `data.cache` is on and `dataloader.num_workers` > 0; the first epoch fills the cache and is slower |
+| `DataLoader worker ... killed` / out of RAM | Lower `dataloader.num_workers` |
 | `npm: command not found` | Only needed for `run_dev.sh` / `run_prod.sh --build`; plain `run_prod.sh` serves the committed build |
 | Port 8000 already in use | Change `PORT=` in `gui/.env` or `kill $(lsof -ti:8000)` |
 | Workspace prep fails on missing file | Verify all `src` paths in `pairs.json` exist on disk |

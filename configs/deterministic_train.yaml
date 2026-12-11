@@ -35,8 +35,8 @@ trainer:
   device: cuda
   num_epochs: 50
   grad_clip: 1.0
-  fast_val: true
+  fast_val: false   # true = score only one val batch per epoch (noisy best-checkpoint choice)
   log_every: 1
   save_path: checkpoints/determinisitc_50.pt
-  final_save_path: checkpoints/determinisitc_50.pt
+  final_save_path: checkpoints/last_determinisitc_50.pt
   history_save_path: checkpoints/train_history_determinisitc_50.json

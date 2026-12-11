@@ -19,7 +19,7 @@ class TrainEngine:
         device: str = "cpu",
         num_epochs: int = 100,
         grad_clip: Optional[float] = 1.0,
-        fast_val: bool = True,
+        fast_val: bool = False,   # True = score only the first val batch (quick but noisy)
         log_every: int = 1,
         save_path: str = "best_model.pt",
         final_save_path: str = "last_model.pt",
@@ -152,6 +152,10 @@ class TrainEngine:
                     f"Val Loss:{avg_val_loss:.4f} "
                     f"Val Dice:{avg_val_dice:.4f}"
                 )
+
+            # write history every epoch so an interrupted run still leaves a record
+            with open(self.history_save_path, "w") as f:
+                json.dump(history, f)
 
             # Save best checkpoint
             if avg_val_dice > best_val_dice:

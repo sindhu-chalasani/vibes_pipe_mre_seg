@@ -1,5 +1,6 @@
 data:
   manifest_path: experiments/<exp_name>/workspace_root/manifest.json  # set this, or pass --manifest
+  cache: true          # save preprocessed volumes to <workspace_root>/.preproc_cache (or cache_dir)
 
 preprocess:
   target_spacing: [1.5, 1.5, 1.5]
@@ -31,17 +32,21 @@ preprocess:
     mask_positive_only: true
     eps: 1.0e-8
 
-augmentation:
-  noise_augment:
-    enabled: true
-    strength_range: [0.05, 0.15]
-    apply_prob: 0.8
+augmentation:            # train split only
+  enabled: true
+  apply_prob: 0.8        # chance each training sample is augmented
 
   spatial_transforms:
-    rotation_range: [-10, 10]
+    enabled: true
+    rotation_range: [-10, 10]   # degrees
     scale_range: [0.95, 1.05]
+
+  noise_augment:         # adds the subject's scanner noise (subject_noise.mat); no-op if absent
+    enabled: true
+    strength_range: [0.05, 0.15]
+    noise_dir: null      # optional folder of <id>_noise.mat profiles
 
 dataloader:
   batch_size: 2
-  num_workers: 0
+  num_workers: auto      # auto = min(8, cpu_count - 2); 0 = load in the main process
   pin_memory: true

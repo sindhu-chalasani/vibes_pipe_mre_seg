@@ -14,7 +14,7 @@ def build_engine(cfg: Dict[str, Any]):
     device = engine_cfg.get("device", "cpu")
     num_epochs = engine_cfg.get("num_epochs", 100)
     grad_clip = engine_cfg.get("grad_clip", 1.0)
-    fast_val = engine_cfg.get("fast_val", True)
+    fast_val = engine_cfg.get("fast_val", False)
     log_every = engine_cfg.get("log_every", 1)
     save_path = engine_cfg.get("save_path", "best_model.pt")
     final_save_path = engine_cfg.get("final_save_path", "last_model.pt")

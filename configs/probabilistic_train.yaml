@@ -33,7 +33,7 @@ trainer:
   device: cuda
   num_epochs: 100
   grad_clip: 1.0
-  fast_val: true
+  fast_val: false   # true = score only one val batch per epoch (noisy best-checkpoint choice)
   log_every: 1
   save_path: checkpoints/prob_unet_3d_entire_ds.pt
   final_save_path: checkpoints/last_prob_unet_3d_entire_ds.pt

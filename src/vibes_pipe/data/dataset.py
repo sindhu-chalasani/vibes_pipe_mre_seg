@@ -11,6 +11,7 @@ The ManifestDataset can:
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional, Sequence, Tuple
@@ -97,6 +98,7 @@ class ManifestDataset(Dataset):
         return_dict: bool = True,
         transform: Optional[Callable[[Dict[str, Any]], Dict[str, Any]]] = None,
         augmenter: Optional[Callable[..., tuple[np.ndarray, np.ndarray, Optional[np.ndarray]]]] = None,
+        cache_dir: str | Path | None = None,
     ) -> None:
         """
         Args:
@@ -121,6 +123,10 @@ class ManifestDataset(Dataset):
         self.return_dict = return_dict
         self.transform = transform
         self.augmenter = augmenter
+        # Preprocessing (CLAHE/resample/resize/normalize) is deterministic and slow, so the
+        # result can be saved to disk once and reused every epoch. Augmentation still runs
+        # fresh on every load. See _cached_preprocess.
+        self.cache_dir = None if cache_dir is None else Path(cache_dir).expanduser().resolve()
         
         if isinstance(manifest, (str, Path)):
             import json
@@ -213,17 +219,55 @@ class ManifestDataset(Dataset):
         raise ValueError(f"Unknown label_mode: {self.label_mode}")
 
 
+    def _cache_path(self, s: SamplePaths, label_path: Path) -> Path:
+        """Cache file keyed on the preprocessing settings and the source files (path + mtime),
+        so changing the config or re-exporting a pseudo mask produces a new entry."""
+        import hashlib
+        import json
+
+        sources = [Path(s.x_mat), Path(label_path)] + ([Path(s.x_nii)] if s.x_nii else [])
+        key = json.dumps({
+            "preprocess": vars(self.preprocessor),
+            "files": [(str(p), p.stat().st_mtime_ns) for p in sources if p.exists()],
+        }, sort_keys=True, default=str)
+        digest = hashlib.sha1(key.encode()).hexdigest()[:16]
+        return self.cache_dir / f"{s.id}_{digest}.npz"
+
+    def _cached_preprocess(self, s: SamplePaths, label_path: Path) -> tuple[np.ndarray, np.ndarray]:
+        def compute():
+            image, label, _ = self.preprocessor.process_pair(
+                str(s.x_mat),
+                str(label_path),
+                image_nii_path=str(s.x_nii) if s.x_nii else None,
+            )
+            return image, label
+
+        if self.cache_dir is None:
+            return compute()
+
+        path = self._cache_path(s, label_path)
+        if path.exists():
+            try:
+                with np.load(path) as z:
+                    return z["image"], z["label"]
+            except Exception:
+                pass  # partial/corrupt file: recompute below
+
+        image, label = compute()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        with open(tmp, "wb") as f:  # write then rename, so parallel workers never read half a file
+            np.savez(f, image=image, label=label)
+        os.replace(tmp, path)
+        return image, label
+
     def __getitem__(self, idx: int) -> Dict[str, Any] | Tuple[np.ndarray, np.ndarray]:
         s = self.samples[idx]
         label_path = self._select_label_path(s)
 
         # -------- load image + label --------
         if self.preprocessor is not None:
-            image, label, meta = self.preprocessor.process_pair(
-                str(s.x_mat),
-                str(label_path),
-                image_nii_path=str(s.x_nii) if s.x_nii else None,
-            )
+            image, label = self._cached_preprocess(s, label_path)
         else:
             image = _load_mat_array(s.x_mat).astype(np.float32)
             label = _load_mat_array(label_path).astype(np.float32)
