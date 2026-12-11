@@ -176,6 +176,20 @@ Create one `pairs.json` per experiment. Each entry is a subject record:
 `split` must be one of `"train"`, `"val"`, `"test"`.  
 `scanner_type` must be `"GE"` or `"SIEMENS"` (case-insensitive).
 
+**Generating `pairs.json` from subject folders.** `make_pairs_from_subject_folders` scans `<root>/<id>/` and assigns splits:
+
+```bash
+python -m src.vibes_pipe.data.make_pairs_from_subject_folders \
+  --root experiments/<exp_name>/raw_data --out experiments/<exp_name>/pairs.json \
+  --split auto --train-ratio 0.8 --val-ratio 0.1 --seed 0 \
+  --t2stack-mat "t2stack.mat" --t2stack-nii "t2stack.nii" --mask-mat "maskx.mat"   # file name patterns
+```
+
+- All scans of one person always land in the same split. Repeat sessions such as `2023-U7487-0632-LK-01` and `-02` are recognised by their trailing `-NN`/`_NN`, so a test score never benefits from having trained on the same brain.
+- If your IDs mark people differently, pass `--person-regex '<regex>'`; its first capture group is the person.
+- `--split-per-scan` restores the old per-scan split.
+- Workspace prep and `scripts/train.py` print a warning if a manifest has one person in more than one split.
+
 ### 4.3 Run workspace prep
 
 The prep step copies all files into a reproducible workspace layout and writes `manifest.json`:

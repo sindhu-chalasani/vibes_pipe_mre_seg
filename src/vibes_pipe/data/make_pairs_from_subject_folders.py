@@ -10,6 +10,11 @@ import random
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+try:
+    from src.vibes_pipe.data.splits import DEFAULT_PERSON_REGEX, assign_grouped_splits, find_split_leaks, format_leaks
+except ImportError:  # run as `python -m vibes_pipe.data...` with only src/ on the path
+    from vibes_pipe.data.splits import DEFAULT_PERSON_REGEX, assign_grouped_splits, find_split_leaks, format_leaks
+
 
 def find_one(subj_dir: Path, pattern: str) -> Optional[Path]:
     """Return the first matching file (sorted), else None."""
@@ -99,10 +104,12 @@ def assign_splits(
     val_ratio: float = 0.1,
     seed: int = 0,
     shuffle: bool = True,
+    person_regex: Optional[str] = DEFAULT_PERSON_REGEX,
 ) -> None:
     """
     mode:
-      - "auto": assign 80/10/10 (or provided ratios)
+      - "auto": assign 80/10/10 (or provided ratios), keeping all scans of a person in
+                the same split (see data/splits.py); person_regex=None splits per scan
       - "all-train": all train
       - "keep": do nothing
     """
@@ -117,6 +124,11 @@ def assign_splits(
 
     n = len(pairs)
     if n == 0:
+        return
+
+    if person_regex:
+        assign_grouped_splits(pairs, train_ratio=train_ratio, val_ratio=val_ratio,
+                              seed=seed, shuffle=shuffle, regex=person_regex)
         return
 
     idx = list(range(n))
@@ -147,6 +159,11 @@ def parse_args() -> argparse.Namespace:
     ap.add_argument("--val-ratio", type=float, default=0.1)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-shuffle", action="store_true", help="Do not shuffle before splitting.")
+    ap.add_argument("--person-regex", default=DEFAULT_PERSON_REGEX,
+                    help="Regex whose first group is the person in a scan id; scans of one person "
+                         "always share a split. Default strips a trailing -NN/_NN session number.")
+    ap.add_argument("--split-per-scan", action="store_true",
+                    help="Old behaviour: split scans independently (same person may span splits).")
 
     ap.add_argument("--strict", action="store_true", help="Error out if any subject is missing required files.")
 
@@ -209,7 +226,15 @@ def main() -> int:
         val_ratio=args.val_ratio,
         seed=args.seed,
         shuffle=not args.no_shuffle,
+        person_regex=None if args.split_per_scan else args.person_regex,
     )
+
+    counts = {s: sum(p["split"] == s for p in pairs) for s in ("train", "val", "test")}
+    n_people = len({(p.get("meta") or {}).get("person", p["id"]) for p in pairs})
+    print(f"   splits: {counts}  ({n_people} people)")
+    leaks = find_split_leaks(pairs, args.person_regex)
+    if leaks:
+        print(format_leaks(leaks))
 
     out_path = args.out.expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)

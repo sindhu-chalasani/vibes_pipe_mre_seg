@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 from vibes_pipe.data.io_mat import extract_geometry
+from vibes_pipe.data.splits import find_split_leaks, format_leaks
 from vibes_pipe.utils.json_io import iso8601_utc_now, read_json, write_json_atomic
 
 JsonDict = Dict[str, Any]
@@ -404,6 +405,12 @@ def build_workspace_from_pairs(
                 "meta": meta,
             }
         )
+
+    leaks = find_split_leaks(manifest_pairs)
+    if leaks:
+        print(format_leaks(leaks))
+        print("   Regenerate pairs.json with make_pairs_from_subject_folders --split auto "
+              "(groups scans by person) to fix.")
 
     return {
         "schema_version": "1.0",

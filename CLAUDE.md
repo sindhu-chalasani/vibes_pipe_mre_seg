@@ -103,4 +103,5 @@ Fine-tune with `scripts/train.py --init-checkpoint <pt> --run-name <name>`: load
 - Images returned as `[B, C, D, H, W]` float32 tensors with channel dim added by dataset.
 - `scanner_type` normalized to uppercase (GE / SIEMENS) in dataset `_index_manifest`.
 - Inference MC sampling is seeded per subject (`inference.seed`, default 0); training seeds from top-level `seed`.
+- Splits are per person, not per scan (`src/vibes_pipe/data/splits.py`; person = id minus trailing `-NN` session). Prep and train.py warn on cross-split persons.
 - Tests live in `tests/`.

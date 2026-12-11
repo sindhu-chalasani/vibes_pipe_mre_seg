@@ -97,6 +97,10 @@ def main() -> int:
         print(f"seed: {seed}")
 
     data = build_data(cfg)
+    from src.vibes_pipe.data.splits import find_split_leaks, format_leaks
+    leaks = find_split_leaks(data["train_ds"].manifest.get("pairs", []))
+    if leaks:
+        print(format_leaks(leaks, limit=5))
     print(f"train/val/test subjects: {len(data['train_ds'])}/{len(data['val_ds'])}/{len(data['test_ds'])}")
     train_ds = data["train_ds"]
     n_pseudo = sum(s.pseudo_mat is not None for s in train_ds.samples)
